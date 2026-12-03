@@ -1,0 +1,13 @@
+# ======================================================================== #
+# Textes de SHEntretien, pour le staff (commande /shentretien). Codes & pour les couleurs.
+# {secondes} = délai de la garde d'arrêt, {bilan} = ce que la purge a fait, {fichier} et {erreur} = fichier illisible.
+# ======================================================================== #
+
+# {liste} = les sous-commandes que la personne a le droit d'utiliser
+usage: "&7&l« &e&lSH &8&l» &7Tapez &e/shentretien {liste}&7."
+permission: "&7&l« &c&lSH &8&l» &7Vous n'avez pas la permission."
+recharge: "&7&l« &a&lSH &8&l» &7Configuration relue."
+recharge-erreur: "&7&l« &c&lSH &8&l» &c{fichier} &7est illisible, l'ancienne configuration reste &8• &c{erreur}"
+garde-active: "&7&l« &e&lSH &8&l» &7Garde d'arrêt &aactive&7, la JVM est coupée après &e{secondes} s &7d'arrêt."
+garde-eteinte: "&7&l« &e&lSH &8&l» &7Garde d'arrêt &céteinte&7."
+purge: "&7&l« &e&lSH &8&l» &7Journal de la banque des îles au démarrage &8• &7{bilan}"

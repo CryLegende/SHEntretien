@@ -1,0 +1,30 @@
+# ======================================================================== #
+# SHEntretien : l'entretien du serveur fait par le serveur lui-même, sans tâche planifiée autour de lui.
+#
+# Garde d'arrêt : quand un arrêt du serveur dure plus de garde-arret.secondes (un plugin bloqué pendant l'arrêt), la JVM
+#   est coupée et le script de lancement du serveur le relance.
+# Journal de la banque des îles : à chaque démarrage, avant que SuperiorSkyblock2 n'ouvre sa base, les dépôts
+#   automatiques de son journal (sans joueur : les ventes des coffres en mode île) plus vieux que
+#   banque-iles.garder-heures sont effacés. Les dépôts et les retraits des joueurs ne sont jamais touchés.
+#
+# Commandes (console comprise) :
+#   /shentretien statut   ce que la purge a fait au démarrage, état de la garde d'arrêt
+#   /shentretien reload   relit config.yml et messages.yml ; la purge suivante a lieu au prochain démarrage
+# Permissions : shentretien.admin (op) donne shentretien.admin.statut et shentretien.admin.reload.
+# ======================================================================== #
+
+garde-arret:
+  # Coupe la JVM quand l'arrêt du serveur dure plus longtemps que ça
+  active: true
+  # En secondes
+  secondes: 300
+
+banque-iles:
+  # Purge du journal de la banque des îles à chaque démarrage
+  active: true
+  # Base SQLite de SuperiorSkyblock2, depuis le dossier des plugins
+  base: "SuperiorSkyblock2/datastore/database.db"
+  # Les dépôts automatiques plus récents restent, lisibles dans le journal de la banque de l'île
+  garder-heures: 24
+  # Temps maximal de la purge à un démarrage, en secondes ; ce qui reste attend le démarrage suivant
+  secondes-max: 15
