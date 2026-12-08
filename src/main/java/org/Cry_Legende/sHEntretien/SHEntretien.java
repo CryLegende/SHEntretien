@@ -30,7 +30,6 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
     private YamlConfiguration config;
     private YamlConfiguration messages;
     private GardeArret garde;
-    private ConversionProgres progres;
     /** Ce que la purge a fait à ce démarrage, pour /shentretien statut. */
     private String bilanPurge = "pas encore faite";
 
@@ -56,7 +55,6 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
             this.messages = valeursDuJar("messages.yml");
         }
         demarrerGarde();
-        this.progres = ConversionProgres.demarrer(this);
         PluginCommand commande = getCommand("shentretien");
         if (commande != null) {
             commande.setExecutor(this);
@@ -66,9 +64,6 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
 
     @Override
     public void onDisable() {
-        if (this.progres != null) {
-            this.progres.arreter();
-        }
         // pendant un arrêt du serveur, la garde reste : c'est justement là qu'elle sert
         if (this.garde != null && !getServer().isStopping()) {
             this.garde.arreter();
