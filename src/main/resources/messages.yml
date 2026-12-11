@@ -1,6 +1,7 @@
 # ======================================================================== #
 # Textes de SHEntretien, pour le staff (commande /shentretien). Codes & pour les couleurs.
 # {secondes} = délai de la garde d'arrêt, {bilan} = ce que la purge a fait, {fichier} et {erreur} = fichier illisible.
+# Un texte peut aussi s'écrire en section : texte: la ligne, survol: les lignes montrées au passage de la souris.
 # ======================================================================== #
 
 # {liste} = les sous-commandes que la personne a le droit d'utiliser
@@ -11,3 +12,37 @@ recharge-erreur: "&7&l« &c&lSH &8&l» &c{fichier} &7est illisible, l'ancienne c
 garde-active: "&7&l« &e&lSH &8&l» &7Garde d'arrêt &aactive&7, la JVM est coupée après &e{secondes} s &7d'arrêt."
 garde-eteinte: "&7&l« &e&lSH &8&l» &7Garde d'arrêt &céteinte&7."
 purge: "&7&l« &e&lSH &8&l» &7Journal de la banque des îles au démarrage &8• &7{bilan}"
+
+# --- Versions des plugins (/shentretien versions [version]) ---
+# {cible} = version de Minecraft visée, {jars} = jars lus, {millis} = durée de la lecture, {nombre} = plugins à
+# vérifier, {eteints} = plugins non activés. Dans versions.ligne, en plus : {plugin} {version} {fichier} {modules}
+# {dernier} (le module le plus récent livré) {api} (api-version déclarée).
+versions:
+  resume: "&7&l« &e&lSH &8&l» &7Versions des plugins pour Minecraft &e{cible} &8• &7{jars} jars lus en &e{millis} ms&7, &e{nombre} &7à vérifier"
+  rien: "&7&l« &a&lSH &8&l» &7Aucun plugin ne demande de mise à jour pour &a{cible}&7."
+  ligne:
+    texte: "&8• &e{plugin} &7{version} &8• &7dernier module &f{dernier} &b[Survolez]"
+    survol:
+      - "&7Fichier &f{fichier}"
+      - "&7Modules livrés &f{modules}"
+      - "&7api-version déclarée &f{api}"
+      - ""
+      - "&7Ce plugin range son code par version de Minecraft et n'en livre aucun"
+      - "&7pour &f{cible}&7. À vérifier avant d'y passer : beaucoup de plugins"
+      - "&7retombent sur un chemin générique et marchent quand même."
+  ligne-surveille:
+    texte: "&8• &e{plugin} &7{version} &8• &6sous surveillance &b[Survolez]"
+    survol:
+      - "&7Fichier &f{fichier}"
+      - "&7api-version déclarée &f{api}"
+      - ""
+      - "&7Ce plugin écrit les versions de Minecraft dans son code : le jar ne"
+      - "&7dit pas s'il marche sur &f{cible}&7. Il est dans versions.a-surveiller"
+      - "&7de config.yml : aller voir sa page avant de passer à &f{cible}&7."
+  suite: "&8  … et &7{nombre} &8autre(s), la console du serveur a la liste entière."
+  eteints: "&7&l« &c&lSH &8&l» &7{nombre} plugin(s) installé(s) que le serveur n'a pas activé(s) &8• &c{liste}"
+  arret: "&7&l« &6&lSH &8&l» &7Lecture arrêtée avant la fin &8• &6{arret}"
+  en-cours: "&7&l« &e&lSH &8&l» &7Une lecture est déjà en cours, attendez-la."
+  eteinte: "&7&l« &e&lSH &8&l» &7La lecture des versions est &céteinte &7dans config.yml."
+  cible-illisible: "&7&l« &c&lSH &8&l» &c{cible} &7n'est pas une version de Minecraft (exemple &e26.4&7)."
+  statut: "&7&l« &e&lSH &8&l» &7Versions des plugins &8• &7visé &e{cible}&7, &e{nombre} &7à vérifier sur &e{jars} &7jars"

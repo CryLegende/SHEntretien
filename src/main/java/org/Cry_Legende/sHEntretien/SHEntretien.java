@@ -1,10 +1,13 @@
 package org.Cry_Legende.sHEntretien;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.command.TabExecutor;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.permissions.Permission;
@@ -15,23 +18,30 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Entretien du serveur fait par le serveur lui-même : la garde d'arrêt (coupe la JVM d'un arrêt bloqué) et, à chaque
- * démarrage, la purge du journal de la banque des îles avant que SuperiorSkyblock2 n'ouvre sa base.
+ * Entretien du serveur fait par le serveur lui-même : la garde d'arrêt (coupe la JVM d'un arrêt bloqué), la purge
+ * du journal de la banque des îles à chaque démarrage avant que SuperiorSkyblock2 n'ouvre sa base, et la lecture
+ * des jars qui dit quels plugins demandent une mise à jour pour la version de Minecraft visée.
  */
 public final class SHEntretien extends JavaPlugin implements TabExecutor {
 
-    private static final List<String> SOUS_COMMANDES = List.of("statut", "reload");
+    private static final List<String> SOUS_COMMANDES = List.of("statut", "versions", "reload");
 
     private YamlConfiguration config;
     private YamlConfiguration messages;
     private GardeArret garde;
     /** Ce que la purge a fait à ce démarrage, pour /shentretien statut. */
     private String bilanPurge = "pas encore faite";
+    /** Le dernier bilan des versions des plugins, refait à chaque démarrage ; null avant la première lecture. */
+    private volatile Versions.Rapport rapportVersions;
+    /** Vrai pendant une lecture, pour ne pas en lancer deux à la fois. */
+    private final java.util.concurrent.atomic.AtomicBoolean lectureEnCours = new java.util.concurrent.atomic.AtomicBoolean();
 
     @Override
     public void onLoad() {
@@ -60,6 +70,21 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
             commande.setExecutor(this);
             commande.setTabCompleter(this);
         }
+        programmerLectureVersions();
+    }
+
+    /**
+     * La lecture des jars part une fois, un moment après l'activation : au démarrage pour que tous les plugins
+     * soient déjà activés, et pareil après un chargement à chaud, sans dépendre d'un événement de démarrage que
+     * le chargement à chaud ne donne pas.
+     */
+    private void programmerLectureVersions() {
+        if (!this.config.getBoolean("versions.active", true)) {
+            return;
+        }
+        long secondes = Math.max(1L, this.config.getLong("versions.attendre-secondes", 10L));
+        getServer().getAsyncScheduler().runDelayed(this, tache -> lireVersions(null, null),
+                secondes, java.util.concurrent.TimeUnit.SECONDS);
     }
 
     @Override
@@ -100,6 +125,192 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
         }
     }
 
+    /**
+     * Lit les jars du dossier des plugins et dit lesquels demandent une mise à jour. À appeler hors du fil
+     * principal : la méthode ouvre des fichiers.
+     *
+     * @param destinataire qui a demandé la lecture, ou null quand c'est celle du démarrage
+     * @param versionVisee version de Minecraft demandée, ou null pour celle de la configuration ou du serveur
+     */
+    private void lireVersions(CommandSender destinataire, String versionVisee) {
+        if (!this.lectureEnCours.compareAndSet(false, true)) {
+            if (destinataire != null) {
+                envoyer(destinataire, "versions.en-cours", Map.of());
+            }
+            return;
+        }
+        try {
+            String demandee = versionVisee != null && !versionVisee.isBlank() ? versionVisee
+                    : this.config.getString("versions.cible", "");
+            if (demandee == null || demandee.isBlank()) {
+                demandee = getServer().getMinecraftVersion();
+            }
+            VersionJeu cible = VersionJeu.depuisJeu(demandee);
+            if (cible == null) {
+                if (destinataire != null) {
+                    envoyer(destinataire, "versions.cible-illisible", Map.of("cible", demandee));
+                }
+                getLogger().warning("versions.cible n'est pas une version de Minecraft : " + demandee);
+                return;
+            }
+            List<String> actifs = new ArrayList<>();
+            for (Plugin plugin : getServer().getPluginManager().getPlugins()) {
+                if (plugin.isEnabled()) {
+                    actifs.add(plugin.getName());
+                }
+            }
+            Versions.Rapport rapport = Versions.analyser(
+                    getDataFolder().toPath().toAbsolutePath().getParent(),
+                    cible,
+                    this.config.getStringList("versions.ignores"),
+                    this.config.getStringList("versions.a-surveiller"),
+                    this.config.getBoolean("versions.jars-imbriques", true),
+                    Math.max(1L, this.config.getLong("versions.jar-imbrique-max-mo", 16L)) * 1024L * 1024L,
+                    Math.max(0L, this.config.getLong("versions.secondes-max", 20L)) * 1000L,
+                    actifs);
+            this.rapportVersions = rapport;
+            journaliserVersions(rapport);
+            if (destinataire != null) {
+                envoyerVersions(destinataire, rapport);
+            }
+            envoyerVersionsDiscord(rapport);
+        } finally {
+            this.lectureEnCours.set(false);
+        }
+    }
+
+    /** Le bilan dans la console, pour qu'un démarrage après une mise à jour du serveur se lise d'un coup d'œil. */
+    private void journaliserVersions(Versions.Rapport rapport) {
+        getLogger().info("Versions des plugins : " + rapport.jars() + " jars lus pour Minecraft "
+                + rapport.cible().ligne() + " en " + rapport.millis() + " ms, "
+                + rapport.aVerifier().size() + " à vérifier"
+                + (rapport.eteints().isEmpty() ? "" : ", " + rapport.eteints().size() + " non activé(s)"));
+        int max = this.config.getInt("versions.lignes-max", 15);
+        int montres = 0;
+        for (Versions.Jar jar : rapport.aVerifier()) {
+            if (max > 0 && montres++ >= max) {
+                getLogger().info("  … et " + (rapport.aVerifier().size() - max) + " autre(s), /shentretien versions pour tout voir");
+                break;
+            }
+            getLogger().info("  à vérifier : " + jar.nom() + " " + jar.version()
+                    + (jar.surveille() && jar.modules().isEmpty() ? " (sous surveillance, fichier "
+                        : " (modules " + jar.modulesEnTexte() + ", fichier ") + jar.fichier() + ")");
+        }
+        if (!rapport.eteints().isEmpty()) {
+            getLogger().warning("  plugins installés mais non activés : " + String.join(", ", rapport.eteints()));
+        }
+        if (rapport.arret() != null) {
+            getLogger().warning("  lecture arrêtée avant la fin : " + rapport.arret());
+        }
+    }
+
+    /** Le bilan en jeu : une ligne par plugin, le détail au survol. */
+    private void envoyerVersions(CommandSender destinataire, Versions.Rapport rapport) {
+        Map<String, String> communes = new LinkedHashMap<>();
+        communes.put("cible", rapport.cible().ligne());
+        communes.put("jars", String.valueOf(rapport.jars()));
+        communes.put("millis", String.valueOf(rapport.millis()));
+        communes.put("nombre", String.valueOf(rapport.aVerifier().size()));
+        communes.put("eteints", String.valueOf(rapport.eteints().size()));
+        envoyer(destinataire, "versions.resume", communes);
+        if (rapport.aVerifier().isEmpty()) {
+            envoyer(destinataire, "versions.rien", communes);
+        }
+        int max = this.config.getInt("versions.lignes-max", 15);
+        int montres = 0;
+        for (Versions.Jar jar : rapport.aVerifier()) {
+            if (max > 0 && montres++ >= max) {
+                envoyer(destinataire, "versions.suite", Map.of("nombre", String.valueOf(rapport.aVerifier().size() - max)));
+                break;
+            }
+            Map<String, String> variables = new LinkedHashMap<>(communes);
+            variables.put("plugin", jar.nom());
+            variables.put("version", jar.version());
+            variables.put("fichier", jar.fichier());
+            variables.put("modules", jar.modulesEnTexte());
+            variables.put("dernier", String.valueOf(jar.dernierModule()));
+            variables.put("api", jar.api().isEmpty() ? "-" : jar.api());
+            envoyer(destinataire, jar.surveille() && jar.modules().isEmpty()
+                    ? "versions.ligne-surveille" : "versions.ligne", variables);
+        }
+        if (!rapport.eteints().isEmpty()) {
+            envoyer(destinataire, "versions.eteints", Map.of("liste", String.join(", ", rapport.eteints()),
+                    "nombre", String.valueOf(rapport.eteints().size())));
+        }
+        if (rapport.arret() != null) {
+            envoyer(destinataire, "versions.arret", Map.of("arret", rapport.arret()));
+        }
+    }
+
+    /** Le même bilan sur le webhook du Discord du staff, quand une adresse est configurée. */
+    private void envoyerVersionsDiscord(Versions.Rapport rapport) {
+        String url = this.config.getString("versions.discord.webhook", "");
+        if (url == null || url.isBlank() || url.contains("CHANGE_ME")) {
+            return;
+        }
+        if (rapport.aVerifier().isEmpty() && rapport.eteints().isEmpty()
+                && !this.config.getBoolean("versions.discord.toujours", false)) {
+            return;
+        }
+        StringBuilder corps = new StringBuilder("**Versions des plugins** · Minecraft ")
+                .append(rapport.cible().ligne()).append(" · ").append(rapport.jars()).append(" jars lus");
+        for (Versions.Jar jar : rapport.aVerifier()) {
+            corps.append("\n• `").append(jar.nom()).append(' ').append(jar.version()).append('`')
+                    .append(jar.surveille() && jar.modules().isEmpty() ? " sous surveillance"
+                            : " dernier module " + jar.dernierModule());
+        }
+        if (!rapport.eteints().isEmpty()) {
+            corps.append("\n:warning: non activé(s) : ").append(String.join(", ", rapport.eteints()));
+        }
+        if (rapport.arret() != null) {
+            corps.append("\n:warning: ").append(rapport.arret());
+        }
+        String contenu = corps.length() > 1900 ? corps.substring(0, 1900) + " …" : corps.toString();
+        String charge = "{\"username\":" + json(this.config.getString("versions.discord.nom", "SkyHand"))
+                + ",\"content\":" + json(contenu) + ",\"allowed_mentions\":{\"parse\":[]}}";
+        try {
+            java.net.http.HttpRequest requete = java.net.http.HttpRequest
+                    .newBuilder(java.net.URI.create(url))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("Content-Type", "application/json")
+                    .POST(java.net.http.HttpRequest.BodyPublishers.ofString(charge))
+                    .build();
+            java.net.http.HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
+                    .sendAsync(requete, java.net.http.HttpResponse.BodyHandlers.discarding())
+                    .whenComplete((reponse, erreur) -> {
+                        if (erreur != null) {
+                            getLogger().warning("Webhook Discord injoignable : " + erreur.getMessage());
+                        } else if (reponse.statusCode() >= 300) {
+                            getLogger().warning("Webhook Discord : réponse " + reponse.statusCode());
+                        }
+                    });
+        } catch (IllegalArgumentException e) {
+            getLogger().warning("versions.discord.webhook n'est pas une adresse valide");
+        }
+    }
+
+    private static String json(String texte) {
+        String valeur = texte == null ? "" : texte;
+        StringBuilder sortie = new StringBuilder("\"");
+        for (char c : valeur.toCharArray()) {
+            switch (c) {
+                case '"' -> sortie.append("\\\"");
+                case '\\' -> sortie.append("\\\\");
+                case '\n' -> sortie.append("\\n");
+                case '\r' -> {
+                }
+                default -> {
+                    if (c < 0x20) {
+                        sortie.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        sortie.append(c);
+                    }
+                }
+            }
+        }
+        return sortie.append('"').toString();
+    }
+
     /** Un premier chargement à chaud n'enregistre pas les permissions de plugin.yml : elles le sont ici quand il en manque. */
     private void declarerPermissions() {
         PluginManager gestion = getServer().getPluginManager();
@@ -122,15 +333,44 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
         return valeurs;
     }
 
+    /**
+     * Envoie un texte de messages.yml. La clé porte soit une ligne, soit une section {@code texte:} plus
+     * {@code survol:} (les lignes montrées quand la souris passe dessus).
+     */
     private void envoyer(CommandSender destinataire, String cle, Map<String, String> variables) {
-        String texte = this.messages == null ? null : this.messages.getString(cle);
+        if (this.messages == null) {
+            return;
+        }
+        String texte = this.messages.getString(cle);
+        List<String> survol = List.of();
+        if (texte == null) {
+            ConfigurationSection section = this.messages.getConfigurationSection(cle);
+            if (section == null) {
+                return;
+            }
+            texte = section.getString("texte");
+            survol = section.getStringList("survol");
+        }
         if (texte == null || texte.isEmpty()) {
             return;
         }
-        for (Map.Entry<String, String> variable : variables.entrySet()) {
-            texte = texte.replace("{" + variable.getKey() + "}", variable.getValue());
+        Component ligne = LegacyComponentSerializer.legacyAmpersand().deserialize(remplacer(texte, variables));
+        if (!survol.isEmpty()) {
+            List<Component> lignes = new ArrayList<>();
+            for (String brute : survol) {
+                lignes.add(LegacyComponentSerializer.legacyAmpersand().deserialize(remplacer(brute, variables)));
+            }
+            ligne = ligne.hoverEvent(Component.join(JoinConfiguration.newlines(), lignes));
         }
-        destinataire.sendMessage(LegacyComponentSerializer.legacyAmpersand().deserialize(texte));
+        destinataire.sendMessage(ligne);
+    }
+
+    private static String remplacer(String texte, Map<String, String> variables) {
+        String sortie = texte;
+        for (Map.Entry<String, String> variable : variables.entrySet()) {
+            sortie = sortie.replace("{" + variable.getKey() + "}", variable.getValue());
+        }
+        return sortie;
     }
 
     @Override
@@ -153,6 +393,21 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
                 envoyer(expediteur, "garde-eteinte", Map.of());
             }
             envoyer(expediteur, "purge", Map.of("bilan", this.bilanPurge));
+            Versions.Rapport rapport = this.rapportVersions;
+            envoyer(expediteur, "versions.statut", rapport == null
+                    ? Map.of("cible", "-", "nombre", "pas encore lue", "jars", "0")
+                    : Map.of("cible", rapport.cible().ligne(), "nombre", String.valueOf(rapport.aVerifier().size()),
+                            "jars", String.valueOf(rapport.jars())));
+            return true;
+        }
+        if (sous.equals("versions")) {
+            if (!this.config.getBoolean("versions.active", true)) {
+                envoyer(expediteur, "versions.eteinte", Map.of());
+                return true;
+            }
+            String demandee = args.length > 1 ? args[1] : null;
+            // la lecture ouvre des fichiers : jamais sur le fil principal
+            getServer().getAsyncScheduler().runNow(this, tache -> lireVersions(expediteur, demandee));
             return true;
         }
         String fichier = "config.yml";
@@ -177,6 +432,19 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
             for (String sous : SOUS_COMMANDES) {
                 if (sous.startsWith(args[0].toLowerCase(java.util.Locale.ROOT)) && expediteur.hasPermission("shentretien.admin." + sous)) {
                     propositions.add(sous);
+                }
+            }
+        } else if (args.length == 2 && args[0].equalsIgnoreCase("versions")
+                && expediteur.hasPermission("shentretien.admin.versions")) {
+            // la version qui tourne, puis la suivante : préparer une mise à jour avant d'y passer
+            VersionJeu courante = VersionJeu.depuisJeu(getServer().getMinecraftVersion());
+            if (courante != null) {
+                for (String suggestion : List.of(courante.ligne(),
+                        courante.majeure() + "." + (courante.mineure() + 1),
+                        (courante.majeure() + 1) + ".1")) {
+                    if (suggestion.startsWith(args[1])) {
+                        propositions.add(suggestion);
+                    }
                 }
             }
         }

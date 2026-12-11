@@ -3,7 +3,7 @@ version: '${project.version}'
 main: org.Cry_Legende.sHEntretien.SHEntretien
 api-version: '1.21'
 author: Cry_Legende
-description: "Entretien du serveur fait par le serveur lui-même : garde d'arrêt et purge du journal de la banque des îles."
+description: "Entretien du serveur fait par le serveur lui-même : garde d'arrêt, purge du journal de la banque des îles et lecture des versions des plugins."
 # Chargé avant SuperiorSkyblock2 : la purge du journal de la banque des îles se fait avant que SuperiorSkyblock2 n'ouvre
 # sa base.
 loadbefore: [SuperiorSkyblock2]
@@ -11,17 +11,21 @@ loadbefore: [SuperiorSkyblock2]
 commands:
   shentretien:
     description: Administration de SHEntretien.
-    usage: /<command> <statut|reload>
+    usage: /<command> <statut|versions|reload>
 
 permissions:
   shentretien.admin:
-    description: Toutes les sous-commandes de /shentretien (statut, reload).
+    description: Toutes les sous-commandes de /shentretien (statut, versions, reload).
     default: op
     children:
       shentretien.admin.statut: true
+      shentretien.admin.versions: true
       shentretien.admin.reload: true
   shentretien.admin.statut:
     description: Ce que l'entretien a fait au démarrage et l'état de la garde d'arrêt (/shentretien statut).
+    default: op
+  shentretien.admin.versions:
+    description: Lire les jars et dire quels plugins demandent une mise à jour (/shentretien versions [version]).
     default: op
   shentretien.admin.reload:
     description: Relire config.yml et messages.yml (/shentretien reload).

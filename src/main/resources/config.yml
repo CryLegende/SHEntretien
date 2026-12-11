@@ -8,9 +8,15 @@
 #   banque-iles.garder-heures sont effacés. Les dépôts et les retraits des joueurs ne sont jamais touchés.
 #
 # Commandes (console comprise) :
-#   /shentretien statut   ce que la purge a fait au démarrage, état de la garde d'arrêt
-#   /shentretien reload   relit config.yml et messages.yml ; la purge suivante a lieu au prochain démarrage
-# Permissions : shentretien.admin (op) donne shentretien.admin.statut et shentretien.admin.reload.
+# Versions des plugins : à chaque démarrage, les jars du dossier des plugins sont lus (les noms de fichiers
+#   seulement, aucune classe n'est chargée) pour dire lesquels rangent leur code par version de Minecraft et n'en
+#   livrent aucun pour la version visée. C'est la liste à regarder quand le serveur passe à une nouvelle version.
+#
+# Commandes (console comprise) :
+#   /shentretien statut             ce que la purge a fait au démarrage, état de la garde d'arrêt et des versions
+#   /shentretien versions [version] refait la lecture des jars, pour la version du serveur ou celle demandée
+#   /shentretien reload             relit config.yml et messages.yml ; la purge suivante a lieu au prochain démarrage
+# Permissions : shentretien.admin (op) donne shentretien.admin.statut, .versions et .reload.
 # ======================================================================== #
 
 garde-arret:
@@ -28,3 +34,37 @@ banque-iles:
   garder-heures: 24
   # Temps maximal de la purge à un démarrage, en secondes ; ce qui reste attend le démarrage suivant
   secondes-max: 15
+
+versions:
+  # Lecture des jars du dossier des plugins, faite par le serveur lui-même un moment après son démarrage. Elle dit
+  # quels plugins demandent une mise à jour pour la version de Minecraft visée. Rien n'est téléchargé ni modifié.
+  active: true
+  # Version de Minecraft visée. Vide = celle du serveur qui tourne. Écrire « 26.4 » pour savoir ce qu'il reste à
+  # faire avant d'y passer, sans rien changer au serveur.
+  cible: ""
+  # Secondes d'attente après l'activation du plugin, le temps que le serveur ait activé tous les autres
+  attendre-secondes: 10
+  # Lire aussi les jars rangés dans un jar : plusieurs plugins y mettent leur code propre à chaque version
+  jars-imbriques: true
+  # Taille maximale d'un jar interne ouvert, en Mo ; au-dessus il est sauté
+  jar-imbrique-max-mo: 16
+  # Temps maximal de la lecture, en secondes ; 0 = sans limite. Le bilan dit ce qui n'a pas été lu.
+  secondes-max: 20
+  # Plugins dont le bilan ne doit jamais parler, par nom de plugin ou par nom de fichier
+  ignores: []
+  # Plugins toujours mis dans le bilan, même quand la lecture ne voit rien : ceux qui écrivent les versions de
+  # Minecraft dans leur code et non dans des noms de dossiers ne peuvent pas être jugés depuis le jar. Leur ligne
+  # dit « sous surveillance » : il faut aller voir la page du plugin.
+  a-surveiller:
+    - ProtocolLib
+    - packetevents
+    - ShopGUIPlus
+    - BlockDisplayCreator
+  # Plugins affichés au plus dans la console et en jeu ; 0 = tous
+  lignes-max: 15
+  discord:
+    # Adresse du webhook du Discord du staff ; vide = rien n'est envoyé
+    webhook: ""
+    nom: "SkyHand"
+    # Envoyer aussi quand il n'y a rien à vérifier
+    toujours: false
