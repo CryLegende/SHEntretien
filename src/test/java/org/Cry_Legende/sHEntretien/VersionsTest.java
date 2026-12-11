@@ -203,6 +203,22 @@ class VersionsTest {
     }
 
     @Test
+    @DisplayName("un plugin sous surveillance quitte le bilan dès que son code cite la version visée")
+    void surveilleQuiCiteLaCible(@TempDir Path dossier) throws IOException {
+        jar(dossier.resolve("ShopGUIPlus.jar"), Map.of("plugin.yml", yml("ShopGUIPlus", "1.115.0"),
+                "net/brcdev/shopgui/util/NmsVersion.class", "v26_2 v26_3 v26_4"));
+        jar(dossier.resolve("packetevents.jar"), Map.of("plugin.yml", yml("packetevents", "2.15.0"),
+                "x/ServerVersion.class", "V_26_4"));
+        jar(dossier.resolve("ProtocolLib.jar"), Map.of("plugin.yml", yml("ProtocolLib", "5.5.0"),
+                "x/MinecraftVersion.class", "26.3 1.26.4 26.40 126.4"));
+        List<String> noms = List.of("ShopGUIPlus", "packetevents", "ProtocolLib");
+        Versions.Rapport rapport = Versions.analyser(dossier, VersionJeu.depuisJeu("26.4"),
+                List.of(), noms, true, 16 * MO, 0L, noms);
+        assertEquals(1, rapport.aVerifier().size());
+        assertEquals("ProtocolLib", rapport.aVerifier().get(0).nom());
+    }
+
+    @Test
     @DisplayName("ignores passe devant a-surveiller")
     void ignoreDevantSurveille(@TempDir Path dossier) throws IOException {
         jar(dossier.resolve("ProtocolLib.jar"), Map.of("plugin.yml", yml("ProtocolLib", "5.5.0")));

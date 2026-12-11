@@ -98,8 +98,8 @@ final class Versions {
      * @param dossier    le dossier des plugins
      * @param cible      la version de Minecraft visée
      * @param ignores    noms de plugins (ou de fichiers) à laisser de côté, casse ignorée
-     * @param surveilles noms de plugins (ou de fichiers) à mettre dans le bilan quoi qu'il arrive : ceux qui
-     *                   écrivent les versions dans leur code et non dans des noms de dossiers
+     * @param surveilles noms de plugins (ou de fichiers) qui écrivent les versions dans leur code et non dans des
+     *                   noms de dossiers : dans le bilan tant que leur code ne cite pas la version visée
      * @param imbriques  ouvrir aussi les jars rangés dans un jar
      * @param octetsMax  taille maximale d'un jar interne ouvert, en octets
      * @param millisMax  temps maximal de la lecture ; au-delà, le bilan dit ce qui n'a pas été lu
@@ -145,7 +145,12 @@ final class Versions {
                     || aIgnorer.contains(jar.fichier().toLowerCase(Locale.ROOT))) {
                 continue;
             }
-            if (jar.surveille() || !jar.pret(cible)) {
+            // un plugin sous surveillance n'est prêt que si son jar le prouve : un module pour la version visée, ou
+            // son code qui la cite (un plugin ordinaire sans module est prêt d'office, lui non)
+            boolean pret = jar.surveille()
+                    ? (!jar.modules().isEmpty() && jar.pret(cible)) || citeVersion(fichier, cible)
+                    : jar.pret(cible);
+            if (!pret) {
                 aVerifier.add(jar);
             }
             if (!jar.actif()) {
@@ -195,6 +200,27 @@ final class Versions {
                 nom == null || nom.isBlank() || enService.contains(nom.trim().toLowerCase(Locale.ROOT)),
                 aSurveiller.contains(nomPlugin.toLowerCase(Locale.ROOT))
                         || aSurveiller.contains(nomFichier.toLowerCase(Locale.ROOT)));
+    }
+
+    /**
+     * Vrai quand une classe du jar cite la version visée (« v26_4 », « V_26_4 », « 26.4 ») : un plugin qui tient la
+     * liste des versions dans son code connaît celles qu'il y écrit. Réservé aux plugins sous surveillance, la
+     * lecture des classes d'un jar entier étant bien plus longue que celle de ses noms.
+     */
+    static boolean citeVersion(Path fichier, VersionJeu cible) {
+        Pattern version = Pattern.compile("(?<![0-9.])" + cible.majeure() + "[._]" + cible.mineure() + "(?![0-9])");
+        try (InputStream brut = Files.newInputStream(fichier); ZipInputStream zip = new ZipInputStream(brut)) {
+            ZipEntry entree;
+            while ((entree = zip.getNextEntry()) != null) {
+                if (entree.getName().endsWith(".class")
+                        && version.matcher(new String(zip.readAllBytes(), StandardCharsets.ISO_8859_1)).find()) {
+                    return true;
+                }
+            }
+        } catch (IOException | IllegalArgumentException e) {
+            return false; // un jar illisible ne prouve rien
+        }
+        return false;
     }
 
     /** Les segments d'un chemin qui sont des noms de module, plus le nom d'un jar interne qui en est un. */

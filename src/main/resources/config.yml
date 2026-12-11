@@ -52,9 +52,8 @@ versions:
   secondes-max: 20
   # Plugins dont le bilan ne doit jamais parler, par nom de plugin ou par nom de fichier
   ignores: []
-  # Plugins toujours mis dans le bilan, même quand la lecture ne voit rien : ceux qui écrivent les versions de
-  # Minecraft dans leur code et non dans des noms de dossiers ne peuvent pas être jugés depuis le jar. Leur ligne
-  # dit « sous surveillance » : il faut aller voir la page du plugin.
+  # Plugins qui écrivent les versions de Minecraft dans leur code et non dans des noms de dossiers : leur code est lu
+  # aussi, et ils restent dans le bilan, marqués « sous surveillance », tant qu'il ne cite pas la version visée.
   a-surveiller:
     - ProtocolLib
     - packetevents
