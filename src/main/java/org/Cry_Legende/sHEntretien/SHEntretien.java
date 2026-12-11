@@ -83,8 +83,21 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
             return;
         }
         long secondes = Math.max(1L, this.config.getLong("versions.attendre-secondes", 10L));
-        getServer().getAsyncScheduler().runDelayed(this, tache -> lireVersions(null, null),
+        getServer().getAsyncScheduler().runDelayed(this, tache -> lireVersionsAuDemarrage(secondes),
                 secondes, java.util.concurrent.TimeUnit.SECONDS);
+    }
+
+    /**
+     * La lecture du démarrage. Quand une lecture demandée par quelqu'un tombe au même moment, celle-ci repasse
+     * une fois plus tard : le bilan du démarrage ne doit pas être perdu pour une seconde de malchance.
+     */
+    private void lireVersionsAuDemarrage(long secondes) {
+        if (this.lectureEnCours.get()) {
+            getServer().getAsyncScheduler().runDelayed(this, tache -> lireVersions(null, null),
+                    secondes, java.util.concurrent.TimeUnit.SECONDS);
+            return;
+        }
+        lireVersions(null, null);
     }
 
     @Override
@@ -341,14 +354,15 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
         if (this.messages == null) {
             return;
         }
-        String texte = this.messages.getString(cle);
+        // getString rend le toString() d'une section au lieu de null : c'est isString qui dit la vérité
+        String texte = this.messages.isString(cle) ? this.messages.getString(cle) : null;
         List<String> survol = List.of();
         if (texte == null) {
             ConfigurationSection section = this.messages.getConfigurationSection(cle);
             if (section == null) {
                 return;
             }
-            texte = section.getString("texte");
+            texte = section.isString("texte") ? section.getString("texte") : null;
             survol = section.getStringList("survol");
         }
         if (texte == null || texte.isEmpty()) {
