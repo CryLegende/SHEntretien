@@ -74,17 +74,18 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
     }
 
     /**
-     * La lecture des jars part une fois, un moment après l'activation : au démarrage pour que tous les plugins
-     * soient déjà activés, et pareil après un chargement à chaud, sans dépendre d'un événement de démarrage que
-     * le chargement à chaud ne donne pas.
+     * La lecture des jars part une fois, un moment après que le serveur tourne : tous les plugins sont alors
+     * activés. Pareil après un chargement à chaud, qui ne donne aucun événement de démarrage.
      */
     private void programmerLectureVersions() {
         if (!this.config.getBoolean("versions.active", true)) {
             return;
         }
         long secondes = Math.max(1L, this.config.getLong("versions.attendre-secondes", 10L));
-        getServer().getAsyncScheduler().runDelayed(this, tache -> lireVersionsAuDemarrage(secondes),
-                secondes, java.util.concurrent.TimeUnit.SECONDS);
+        // Compté en ticks, hors du fil principal : les ticks ne passent qu'une fois le serveur démarré, donc après
+        // l'activation du dernier plugin, si long que soit le démarrage (en secondes réelles, la lecture tombait au
+        // milieu de celui d'Opale et les derniers plugins passaient pour « non activés »).
+        getServer().getScheduler().runTaskLaterAsynchronously(this, () -> lireVersionsAuDemarrage(secondes), secondes * 20L);
     }
 
     /**

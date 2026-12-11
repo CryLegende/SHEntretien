@@ -42,7 +42,7 @@ versions:
   # Version de Minecraft visée. Vide = celle du serveur qui tourne. Écrire « 26.4 » pour savoir ce qu'il reste à
   # faire avant d'y passer, sans rien changer au serveur.
   cible: ""
-  # Secondes d'attente après l'activation du plugin, le temps que le serveur ait activé tous les autres
+  # Secondes d'attente une fois le serveur démarré, tous les plugins activés
   attendre-secondes: 10
   # Lire aussi les jars rangés dans un jar : plusieurs plugins y mettent leur code propre à chaque version
   jars-imbriques: true
