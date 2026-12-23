@@ -1,0 +1,67 @@
+package org.Cry_Legende.sHEntretien;
+
+import org.bukkit.configuration.file.YamlConfiguration;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
+
+/**
+ * La section « pannes » de config.yml, lue une fois par chargement. Durées en millisecondes.
+ *
+ * @param apprentissage  temps, à la première mise en route, où tout est appris sans rien signaler
+ * @param oublier        silence au bout duquel une panne est oubliée
+ * @param regrouper      attente entre la première nouveauté et le message
+ * @param apresDemarrage temps après un démarrage avant lequel rien ne part
+ * @param intervalle     temps minimal entre deux messages
+ */
+record ReglagesPannes(boolean active, List<String> nosPlugins, long apprentissage, long oublier, long regrouper, long apresDemarrage,
+                      long intervalle, int parMessage, int memoireMax, int lignes, List<Pattern> ignores,
+                      String webhook, String nom, String serveur) {
+
+    /** @param avertir reçoit une ligne pour chaque motif illisible, qui est laissé de côté */
+    static ReglagesPannes lire(YamlConfiguration c, Consumer<String> avertir) {
+        List<Pattern> ignores = new ArrayList<>();
+        for (String motif : c.getStringList("pannes.ignores")) {
+            try {
+                ignores.add(Pattern.compile(motif, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.DOTALL));
+            } catch (PatternSyntaxException e) {
+                avertir.accept("pannes.ignores : « " + motif + " » n'est pas une expression régulière, laissée de côté (" + e.getDescription() + ")");
+            }
+        }
+        return new ReglagesPannes(c.getBoolean("pannes.active", true),
+                c.getStringList("pannes.nos-plugins").stream().filter(d -> !d.isBlank()).toList(),
+                duree(c, "pannes.apprentissage-heures", 24, Duration.ofHours(1)),
+                Math.max(1, duree(c, "pannes.oublier-jours", 30, Duration.ofDays(1))),
+                duree(c, "pannes.regrouper-secondes", 60, Duration.ofSeconds(1)),
+                duree(c, "pannes.apres-demarrage-secondes", 120, Duration.ofSeconds(1)),
+                duree(c, "pannes.intervalle-minutes", 10, Duration.ofMinutes(1)),
+                Math.max(1, c.getInt("pannes.par-message", 8)),
+                Math.max(10, c.getInt("pannes.memoire-max", 2000)),
+                Math.max(1, c.getInt("pannes.lignes", 10)),
+                List.copyOf(ignores),
+                c.getString("pannes.discord.webhook", ""), c.getString("pannes.discord.nom", "SkyHand"),
+                c.getString("pannes.discord.serveur", ""));
+    }
+
+    private static long duree(YamlConfiguration c, String cle, int defaut, Duration unite) {
+        return Math.max(0, c.getLong(cle, defaut)) * unite.toMillis();
+    }
+
+    /** Vrai si un motif de pannes.ignores reconnaît cette ligne. */
+    boolean ignore(LigneConsole l) {
+        if (ignores.isEmpty()) {
+            return false;
+        }
+        String brute = l.brute();
+        for (Pattern motif : ignores) {
+            if (motif.matcher(brute).find()) {
+                return true;
+            }
+        }
+        return false;
+    }
+}

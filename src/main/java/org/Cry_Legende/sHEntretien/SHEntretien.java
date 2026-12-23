@@ -2,6 +2,8 @@ package org.Cry_Legende.sHEntretien;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
+import net.kyori.adventure.text.TextReplacementConfig;
+import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -10,6 +12,7 @@ import org.bukkit.command.TabExecutor;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.event.HandlerList;
 import org.bukkit.permissions.Permission;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
@@ -18,7 +21,6 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.sql.SQLException;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,16 +28,20 @@ import java.util.Map;
 
 /**
  * Entretien du serveur fait par le serveur lui-même : la garde d'arrêt (coupe la JVM d'un arrêt bloqué), la purge
- * du journal de la banque des îles à chaque démarrage avant que SuperiorSkyblock2 n'ouvre sa base, et la lecture
- * des jars qui dit quels plugins demandent une mise à jour pour la version de Minecraft visée.
+ * du journal de la banque des îles à chaque démarrage avant que SuperiorSkyblock2 n'ouvre sa base, la lecture
+ * des jars qui dit quels plugins demandent une mise à jour pour la version de Minecraft visée, et l'alerte panne
+ * (une erreur nouvelle dans la console prévient le staff).
  */
 public final class SHEntretien extends JavaPlugin implements TabExecutor {
 
-    private static final List<String> SOUS_COMMANDES = List.of("statut", "versions", "reload");
+    private static final List<String> SOUS_COMMANDES = List.of("statut", "versions", "pannes", "reload");
 
     private YamlConfiguration config;
     private YamlConfiguration messages;
     private GardeArret garde;
+    /** L'alerte panne ; null quand elle est éteinte. */
+    private volatile AlertePannes alerte;
+    private final CommandePannes commandePannes = new CommandePannes(this);
     /** Ce que la purge a fait à ce démarrage, pour /shentretien statut. */
     private String bilanPurge = "pas encore faite";
     /** Le dernier bilan des versions des plugins, refait à chaque démarrage ; null avant la première lecture. */
@@ -51,6 +57,11 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
             getLogger().severe("config.yml illisible, valeurs du jar utilisées : " + e.getMessage());
             this.config = valeursDuJar("config.yml");
         }
+        ReglagesPannes pannes = ReglagesPannes.lire(this.config, getLogger()::warning);
+        if (pannes.active()) {
+            this.alerte = new AlertePannes(this, pannes);
+            this.alerte.commencer();
+        }
         this.bilanPurge = purgerBanque();
         getLogger().info("Journal de la banque des îles : " + this.bilanPurge);
     }
@@ -65,6 +76,7 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
             this.messages = valeursDuJar("messages.yml");
         }
         demarrerGarde();
+        brancherAlerte();
         PluginCommand commande = getCommand("shentretien");
         if (commande != null) {
             commande.setExecutor(this);
@@ -101,8 +113,42 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
         lireVersions(null, null);
     }
 
+    /** Les pseudos à reconnaître dans les erreurs, et le premier tick : les messages partent une fois le serveur démarré. */
+    private void brancherAlerte() {
+        AlertePannes a = this.alerte;
+        if (a != null) {
+            getServer().getPluginManager().registerEvents(a, this);
+            getServer().getScheduler().runTask(this, a::demarre);
+        }
+    }
+
+    /** Après un rechargement : l'alerte prend les nouveaux réglages, s'allume ou s'éteint. */
+    private void reglerAlerte() {
+        ReglagesPannes nouveaux = ReglagesPannes.lire(this.config, getLogger()::warning);
+        AlertePannes a = this.alerte;
+        if (a != null && nouveaux.active()) {
+            a.regler(nouveaux);
+        } else if (a != null) {
+            this.alerte = null;
+            HandlerList.unregisterAll(a);
+            a.arreter();
+        } else if (nouveaux.active()) {
+            this.alerte = new AlertePannes(this, nouveaux);
+            this.alerte.commencer();
+            brancherAlerte();
+        }
+    }
+
+    AlertePannes alerte() {
+        return this.alerte;
+    }
+
     @Override
     public void onDisable() {
+        if (this.alerte != null) {
+            this.alerte.arreter();
+            this.alerte = null;
+        }
         // pendant un arrêt du serveur, la garde reste : c'est justement là qu'elle sert
         if (this.garde != null && !getServer().isStopping()) {
             this.garde.arreter();
@@ -259,7 +305,7 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
     /** Le même bilan sur le webhook du Discord du staff, quand une adresse est configurée. */
     private void envoyerVersionsDiscord(Versions.Rapport rapport) {
         String url = this.config.getString("versions.discord.webhook", "");
-        if (url == null || url.isBlank() || url.contains("CHANGE_ME")) {
+        if (!Discord.configure(url)) {
             return;
         }
         if (rapport.aVerifier().isEmpty() && rapport.eteints().isEmpty()
@@ -280,49 +326,10 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
             corps.append("\n:warning: ").append(rapport.arret());
         }
         String contenu = corps.length() > 1900 ? corps.substring(0, 1900) + " …" : corps.toString();
-        String charge = "{\"username\":" + json(this.config.getString("versions.discord.nom", "SkyHand"))
-                + ",\"content\":" + json(contenu) + ",\"allowed_mentions\":{\"parse\":[]}}";
-        try {
-            java.net.http.HttpRequest requete = java.net.http.HttpRequest
-                    .newBuilder(java.net.URI.create(url))
-                    .timeout(Duration.ofSeconds(10))
-                    .header("Content-Type", "application/json")
-                    .POST(java.net.http.HttpRequest.BodyPublishers.ofString(charge))
-                    .build();
-            java.net.http.HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
-                    .sendAsync(requete, java.net.http.HttpResponse.BodyHandlers.discarding())
-                    .whenComplete((reponse, erreur) -> {
-                        if (erreur != null) {
-                            getLogger().warning("Webhook Discord injoignable : " + erreur.getMessage());
-                        } else if (reponse.statusCode() >= 300) {
-                            getLogger().warning("Webhook Discord : réponse " + reponse.statusCode());
-                        }
-                    });
-        } catch (IllegalArgumentException e) {
-            getLogger().warning("versions.discord.webhook n'est pas une adresse valide");
+        String erreur = Discord.envoyer(url, Discord.texte(this.config.getString("versions.discord.nom", "SkyHand"), contenu));
+        if (erreur != null) {
+            getLogger().warning("Bilan des versions pas envoyé à Discord : " + erreur);
         }
-    }
-
-    private static String json(String texte) {
-        String valeur = texte == null ? "" : texte;
-        StringBuilder sortie = new StringBuilder("\"");
-        for (char c : valeur.toCharArray()) {
-            switch (c) {
-                case '"' -> sortie.append("\\\"");
-                case '\\' -> sortie.append("\\\\");
-                case '\n' -> sortie.append("\\n");
-                case '\r' -> {
-                }
-                default -> {
-                    if (c < 0x20) {
-                        sortie.append(String.format("\\u%04x", (int) c));
-                    } else {
-                        sortie.append(c);
-                    }
-                }
-            }
-        }
-        return sortie.append('"').toString();
     }
 
     /** Un premier chargement à chaud n'enregistre pas les permissions de plugin.yml : elles le sont ici quand il en manque. */
@@ -347,17 +354,30 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
         return valeurs;
     }
 
+    /** Un texte de messages.yml, rempli ; vide si la clé n'existe pas. Codes & laissés tels quels. */
+    String texte(String cle, Map<String, String> variables) {
+        String texte = this.messages == null || !this.messages.isString(cle) ? null : this.messages.getString(cle);
+        return texte == null ? "" : remplacer(texte, variables);
+    }
+
+    void envoyer(CommandSender destinataire, String cle, Map<String, String> variables) {
+        envoyer(destinataire, cle, variables, Map.of());
+    }
+
     /**
      * Envoie un texte de messages.yml. La clé porte soit une ligne, soit une section {@code texte:} plus
-     * {@code survol:} (les lignes montrées quand la souris passe dessus).
+     * {@code survol:} (les lignes montrées quand la souris passe dessus) et {@code clic:} (la commande lancée au clic).
+     *
+     * @param brutes valeurs venues d'ailleurs (lignes de console) : leurs « & » ne sont jamais des couleurs
      */
-    private void envoyer(CommandSender destinataire, String cle, Map<String, String> variables) {
+    void envoyer(CommandSender destinataire, String cle, Map<String, String> variables, Map<String, String> brutes) {
         if (this.messages == null) {
             return;
         }
         // getString rend le toString() d'une section au lieu de null : c'est isString qui dit la vérité
         String texte = this.messages.isString(cle) ? this.messages.getString(cle) : null;
         List<String> survol = List.of();
+        String clic = null;
         if (texte == null) {
             ConfigurationSection section = this.messages.getConfigurationSection(cle);
             if (section == null) {
@@ -365,19 +385,32 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
             }
             texte = section.isString("texte") ? section.getString("texte") : null;
             survol = section.getStringList("survol");
+            clic = section.getString("clic");
         }
         if (texte == null || texte.isEmpty()) {
             return;
         }
-        Component ligne = LegacyComponentSerializer.legacyAmpersand().deserialize(remplacer(texte, variables));
+        Component ligne = composant(texte, variables, brutes);
         if (!survol.isEmpty()) {
             List<Component> lignes = new ArrayList<>();
             for (String brute : survol) {
-                lignes.add(LegacyComponentSerializer.legacyAmpersand().deserialize(remplacer(brute, variables)));
+                lignes.add(composant(brute, variables, brutes));
             }
             ligne = ligne.hoverEvent(Component.join(JoinConfiguration.newlines(), lignes));
         }
+        if (clic != null && !clic.isBlank()) {
+            ligne = ligne.clickEvent(ClickEvent.runCommand(remplacer(clic, variables)));
+        }
         destinataire.sendMessage(ligne);
+    }
+
+    private static Component composant(String texte, Map<String, String> variables, Map<String, String> brutes) {
+        Component ligne = LegacyComponentSerializer.legacyAmpersand().deserialize(remplacer(texte, variables));
+        for (Map.Entry<String, String> brute : brutes.entrySet()) {
+            ligne = ligne.replaceText(TextReplacementConfig.builder().matchLiteral("{" + brute.getKey() + "}")
+                    .replacement(Component.text(brute.getValue())).build());
+        }
+        return ligne;
     }
 
     private static String remplacer(String texte, Map<String, String> variables) {
@@ -413,6 +446,14 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
                     ? Map.of("cible", "-", "nombre", "pas encore lue", "jars", "0")
                     : Map.of("cible", rapport.cible().ligne(), "nombre", String.valueOf(rapport.aVerifier().size()),
                             "jars", String.valueOf(rapport.jars())));
+            AlertePannes a = this.alerte;
+            envoyer(expediteur, a == null ? "pannes.eteinte" : "pannes.statut", a == null ? Map.of()
+                    : Map.of("nombre", AvisDiscord.nombre(a.pannes().nombre()), "lues", AvisDiscord.nombre(a.lignesLues()),
+                            "perdues", AvisDiscord.nombre(a.lignesPerdues())));
+            return true;
+        }
+        if (sous.equals("pannes")) {
+            this.commandePannes.lancer(expediteur, java.util.Arrays.copyOfRange(args, 1, args.length));
             return true;
         }
         if (sous.equals("versions")) {
@@ -433,6 +474,7 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
             this.config = nouvelleConfig;
             this.messages = nouveauxMessages;
             demarrerGarde();
+            reglerAlerte();
             envoyer(expediteur, "recharge", Map.of());
         } catch (IOException | InvalidConfigurationException e) {
             envoyer(expediteur, "recharge-erreur", Map.of("fichier", fichier, "erreur", String.valueOf(e.getMessage())));
@@ -449,6 +491,8 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
                     propositions.add(sous);
                 }
             }
+        } else if (args.length > 1 && args[0].equalsIgnoreCase("pannes") && expediteur.hasPermission("shentretien.admin.pannes")) {
+            propositions.addAll(this.commandePannes.completer(expediteur, java.util.Arrays.copyOfRange(args, 1, args.length)));
         } else if (args.length == 2 && args[0].equalsIgnoreCase("versions")
                 && expediteur.hasPermission("shentretien.admin.versions")) {
             // la version qui tourne, puis la suivante : préparer une mise à jour avant d'y passer

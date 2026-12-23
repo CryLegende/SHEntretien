@@ -4,7 +4,7 @@
 
 # SHEntretien
 
-*Entretien du serveur fait par le serveur lui-même : garde d'arrêt et purge du journal de la banque des îles.*
+*Entretien du serveur fait par le serveur lui-même : garde d'arrêt, purge du journal de la banque des îles, versions des plugins et alerte panne.*
 
 <img src="https://img.shields.io/badge/Paper-26.3-f2a900?style=for-the-badge" alt="Paper 26.3"> <img src="https://img.shields.io/badge/Java-25-e76f00?style=for-the-badge" alt="Java 25"> <img src="https://img.shields.io/badge/SkyHand-Opale-3aa655?style=for-the-badge" alt="SkyHand Opale">
 
@@ -26,16 +26,35 @@ Un fil regarde si le serveur s'arrête. Quand un arrêt dure plus de `garde-arre
 
 SuperiorSkyblock2 écrit chaque dépôt automatique dans le journal de la banque de l'île (sans joueur : les ventes des coffres en mode île, plusieurs milliers par jour). À chaque démarrage, avant que SuperiorSkyblock2 n'ouvre sa base (SHEntretien est chargé avant lui), les dépôts automatiques plus vieux que `banque-iles.garder-heures` sont effacés, par lots, pendant au plus `banque-iles.secondes-max` secondes. Les dépôts et les retraits des joueurs ne sont jamais touchés. Chargé à chaud pendant que SuperiorSkyblock2 tourne, SHEntretien ne purge pas : la purge attend le démarrage suivant.
 
+## Alerte panne
+
+Quand une erreur **nouvelle** apparaît dans la console, le staff reçoit un seul message Discord. Rien n'est envoyé quand il n'y a rien de neuf : jamais de rapport régulier.
+
+- **Ce qui est lu** : les lignes ERROR et FATAL, les avertissements écrits avec une exception, et tous les avertissements des plugins dont le nom commence par une entrée de `pannes.nos-plugins`. L'écoute est posée au chargement de SHEntretien, donc avant l'activation des autres plugins ; elle ne fait que mettre la ligne dans une file, tout le reste se passe sur un fil à part. Une erreur imprimée ligne par ligne par `printStackTrace()` n'est pas lue.
+- **Ce qui reconnaît une erreur** : avec une exception, le plugin, l'exception d'origine et les trois premières lignes de pile qui appartiennent à un plugin (jamais le numéro de ligne, qui change à chaque version). Sans exception, ou sans aucun plugin dans la pile, le texte sans ce qui varie : nombres, UUID, pseudos des joueurs connectés ou partis depuis moins de dix minutes, coordonnées, adresses.
+- **Mémoire** (`pannes.yml`, écrit par le plugin) : première et dernière fois, nombre de fois, version du plugin, endroit du code. Elle survit aux redémarrages : une erreur connue le reste, une erreur pas encore signalée l'est après le démarrage. Une erreur qui n'est plus arrivée depuis `oublier-jours` est oubliée et redevient nouvelle.
+- **Le message** part `regrouper-secondes` après la première erreur nouvelle, jamais avant `apres-demarrage-secondes` après un démarrage, et au plus toutes les `intervalle-minutes`. Il donne le serveur, le plugin et sa version, la première ligne (200 caractères), l'endroit du code et le nombre de fois, pour `par-message` erreurs au plus ; les autres y sont comptées. Discord injoignable : rien n'est perdu, l'envoi est réessayé de plus en plus lentement.
+- **Première mise en route** : tout ce qui arrive pendant `apprentissage-heures` est appris sans être signalé, et un seul message en donne le nombre à la fin.
+- **Jamais dans un message** : adresse IP, mot de passe, jeton, adresse mail, chemin et paramètres d'une adresse, ni ce qu'un joueur a tapé derrière une commande.
+- **Bruits connus** : `pannes.ignores` (expressions régulières) et `/shentretien pannes ignorer <n>`.
+
+Coût mesuré : rien sur une ligne INFO, 0,05 µs par erreur sur le fil qui l'écrit. Le fil de l'alerte y passe ensuite 9 µs pour une exception ou un message déjà vu, 60 µs pour un message qui change à chaque fois.
+
 ## Dépendances
 
-- Aucune. Le pilote SQLite est celui du serveur.
+- Aucune. Le pilote SQLite et log4j sont ceux du serveur.
 
 ## Commandes
 
 | Commande | Alias | Description | Permission |
 |---|---|---|---|
-| `/shentretien statut` | — | Ce que la purge a fait au démarrage et l'état de la garde d'arrêt. | `shentretien.admin.statut` |
-| `/shentretien reload` | — | Relit `config.yml` et `messages.yml` et relance la garde. Un fichier illisible ne change rien : le message donne le fichier et l'erreur. La purge suivante a lieu au prochain démarrage. | `shentretien.admin.reload` |
+| `/shentretien statut` | — | Ce que la purge a fait au démarrage, l'état de la garde d'arrêt, des versions et de l'alerte panne. | `shentretien.admin.statut` |
+| `/shentretien versions [version]` | — | Lit les jars et dit quels plugins demandent une mise à jour, pour la version du serveur ou celle demandée. | `shentretien.admin.versions` |
+| `/shentretien pannes` | — | Les dernières erreurs de la console, avec leur numéro (détail au survol et au clic). | `shentretien.admin.pannes` |
+| `/shentretien pannes voir <n>` | — | Le détail d'une erreur : première ligne, pile, nombre de fois, dates. | `shentretien.admin.pannes` |
+| `/shentretien pannes ignorer <n>` | — | Ne plus jamais signaler cette erreur ; la même commande la surveille de nouveau. | `shentretien.admin.pannes.ignorer` |
+| `/shentretien pannes test` | — | Envoie un exemple sur Discord et dit s'il est parti. | `shentretien.admin.pannes.test` |
+| `/shentretien reload` | — | Relit `config.yml` et `messages.yml`, relance la garde et règle l'alerte panne. Un fichier illisible ne change rien : le message donne le fichier et l'erreur. La purge suivante a lieu au prochain démarrage. | `shentretien.admin.reload` |
 
 `/shentretien` marche aussi depuis la console. Sans argument, il rappelle les sous-commandes que l'on a le droit d'utiliser.
 
@@ -43,8 +62,12 @@ SuperiorSkyblock2 écrit chaque dépôt automatique dans le journal de la banque
 
 | Permission | Description | Par défaut |
 |---|---|---|
-| `shentretien.admin` | Toute l'administration (parent des deux permissions suivantes). | `op` |
+| `shentretien.admin` | Toute l'administration (parent des permissions suivantes). | `op` |
 | `shentretien.admin.statut` | `/shentretien statut`. | `op` |
+| `shentretien.admin.versions` | `/shentretien versions`. | `op` |
+| `shentretien.admin.pannes` | `/shentretien pannes` et `pannes voir`. | `op` |
+| `shentretien.admin.pannes.ignorer` | `/shentretien pannes ignorer`. | `op` |
+| `shentretien.admin.pannes.test` | `/shentretien pannes test`. | `op` |
 | `shentretien.admin.reload` | `/shentretien reload`. | `op` |
 
 ## Configuration
@@ -53,8 +76,9 @@ Fichiers par défaut, avec des valeurs d'exemple. Cliquez sur un fichier pour l'
 
 <pre>
 plugins/SHEntretien/
-├── <a href="src/main/resources/config.yml">config.yml</a>     garde d'arrêt, purge du journal de la banque des îles
-└── <a href="src/main/resources/messages.yml">messages.yml</a>   textes de /shentretien
+├── <a href="src/main/resources/config.yml">config.yml</a>     garde d'arrêt, purge du journal de la banque des îles, versions, alerte panne
+├── <a href="src/main/resources/messages.yml">messages.yml</a>   textes de /shentretien et des messages Discord de l'alerte panne
+└── pannes.yml     les erreurs déjà vues, écrit par le plugin (le supprimer fait recommencer l'apprentissage)
 </pre>
 
 Les options nouvelles d'une version s'ajoutent seules aux fichiers du serveur.

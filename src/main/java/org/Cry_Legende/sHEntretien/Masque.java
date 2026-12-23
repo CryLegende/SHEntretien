@@ -1,0 +1,51 @@
+package org.Cry_Legende.sHEntretien;
+
+import java.util.regex.Pattern;
+
+/**
+ * Retire d'une ligne de console ce qui ne doit jamais sortir du serveur : adresses IP, mots de passe, jetons, adresses
+ * complètes (chemin et paramètres), adresses mail, et ce qu'un joueur a tapé derrière une commande.
+ */
+final class Masque {
+
+    private record Regle(Pattern motif, String par) {
+        Regle(String motif, String par) {
+            this(Pattern.compile(motif, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE), par);
+        }
+    }
+
+    static final String UUID = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
+    private static final String HEX = "[0-9a-f]{1,4}";
+
+    /** Dans l'ordre : une adresse perd son chemin avant qu'on cherche les jetons, un nom d'hôte en chiffres devient ensuite « <ip> ». */
+    private static final Regle[] REGLES = {
+            // « Unhandled exception executing 'login motdepasse' in … » : seul le nom de la commande reste
+            new Regle("(executing (?:tab-completer for |command )?'/?[^\\s']+) .*(?=' in )", "$1 …"),
+            new Regle("(command exception: /\\S+) .*", "$1 …"),
+            new Regle("(?<![\\w/])(/(?:login|l|log|register|reg|changepassword|changepass|cp|unregister|unreg|email|totp|2fa)) [^'\"\\n]+", "$1 …"),
+            // adresse : le protocole et l'hôte, sans identifiants, chemin ni paramètres
+            new Regle("\\b([a-z][a-z0-9+.-]*(?::[a-z][a-z0-9+.-]*)*://)(?:[^\\s/@\"'<>]*@)?([^\\s/?#;\"'<>()]+)[/?#;][^\\s\"'<>)]*", "$1$2/…"),
+            new Regle("\\b([a-z][a-z0-9+.-]*(?::[a-z][a-z0-9+.-]*)*://)[^\\s/@\"'<>]*@", "$1"),
+            new Regle("\\b(bearer|basic|bot)\\s+[\\w.~+/=-]{8,}", "$1 ***"),
+            // « password=… », « "token": "…" », « mot de passe : … »
+            new Regle("([\\w.-]*(?:passw(?:or)?d|passphrase|pwd|mdp|mot[ _-]?de[ _-]?passe|secret|token(?!s)|jeton(?!s)|api[ _-]?key|cl[ée][ _-]?api|credential|authorization)[\\w-]*[\"']?(?:\\s*[=:]\\s*|\\s+(?=[\"'])))"
+                    + "(?:\"[^\"]*\"|'[^']*'|[^\\s,;)}\\]]+)", "$1***"),
+            new Regle("[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+", "<mail>"),
+            new Regle("(?<![\\d.])(?:\\d{1,3}\\.){3}\\d{1,3}(?!\\.?\\d)(?::\\d{1,5})?", "<ip>"),
+            new Regle("(?<![\\w:.])\\[?(?:(?:" + HEX + ":){7}" + HEX + "|(?:" + HEX + "(?::" + HEX + "){0,6})?::(?:" + HEX + "(?::" + HEX + "){0,6})?)(?:%\\w+)?(?:]:\\d{1,5}|])?(?![\\w:])", "<ip>"),
+            // suite longue où lettres et chiffres alternent : jeton, clé, texture ; un UUID et un nom de fichier n'en sont pas
+            new Regle("(?<![\\w-])(?!" + UUID + "(?![\\w-]))(?=(?:[\\w-]*?\\d[\\w-]*?[a-z]){3})[\\w-]{28,}={0,2}(?:\\.[\\w-]+)*", "***"),
+            new Regle("(?<![\\w-])(?=(?:[\\w.-]*?\\d[\\w.-]*?[a-z]){3})[\\w-]{18,}\\.[\\w-]{4,}\\.[\\w-]{18,}", "***"),
+    };
+
+    private Masque() {
+    }
+
+    static String masquer(String texte) {
+        String propre = texte;
+        for (Regle regle : REGLES) {
+            propre = regle.motif().matcher(propre).replaceAll(regle.par());
+        }
+        return propre;
+    }
+}

@@ -6,17 +6,22 @@
 # Journal de la banque des îles : à chaque démarrage, avant que SuperiorSkyblock2 n'ouvre sa base, les dépôts
 #   automatiques de son journal (sans joueur : les ventes des coffres en mode île) plus vieux que
 #   banque-iles.garder-heures sont effacés. Les dépôts et les retraits des joueurs ne sont jamais touchés.
-#
-# Commandes (console comprise) :
 # Versions des plugins : à chaque démarrage, les jars du dossier des plugins sont lus (les noms de fichiers
 #   seulement, aucune classe n'est chargée) pour dire lesquels rangent leur code par version de Minecraft et n'en
 #   livrent aucun pour la version visée. C'est la liste à regarder quand le serveur passe à une nouvelle version.
+# Alerte panne : une erreur nouvelle dans la console prévient le staff sur Discord, une seule fois. Rien n'est envoyé quand il
+#   n'y a rien de neuf. Les erreurs déjà vues sont gardées dans pannes.yml, écrit par le plugin.
 #
 # Commandes (console comprise) :
 #   /shentretien statut             ce que la purge a fait au démarrage, état de la garde d'arrêt et des versions
 #   /shentretien versions [version] refait la lecture des jars, pour la version du serveur ou celle demandée
+#   /shentretien pannes             les dernières erreurs de la console, avec leur numéro
+#   /shentretien pannes voir <n>    le détail d'une erreur
+#   /shentretien pannes ignorer <n> ne plus jamais la signaler ; la même commande la surveille de nouveau
+#   /shentretien pannes test        envoie un exemple sur Discord
 #   /shentretien reload             relit config.yml et messages.yml ; la purge suivante a lieu au prochain démarrage
-# Permissions : shentretien.admin (op) donne shentretien.admin.statut, .versions et .reload.
+# Permissions : shentretien.admin (op) donne shentretien.admin.statut, .versions, .reload, .pannes (la liste et le détail),
+#   .pannes.ignorer et .pannes.test.
 # ======================================================================== #
 
 garde-arret:
@@ -67,3 +72,53 @@ versions:
     nom: "SkyHand"
     # Envoyer aussi quand il n'y a rien à vérifier
     toujours: false
+
+pannes:
+  # Lit les erreurs de la console (ERROR et FATAL), les avertissements écrits avec une exception, et tous les avertissements
+  # des plugins de nos-plugins. Une erreur se reconnaît à son plugin, son exception et l'endroit du code ; sans exception, à
+  # son texte sans les nombres, les pseudos, les coordonnées ni les adresses. false : rien n'est lu.
+  active: true
+  # Débuts de noms des plugins dont tous les avertissements comptent
+  nos-plugins:
+    - SH
+    - EasyIslandNPC
+    - EliteGenerator
+    - BlockDisplayCreator
+  # À la première mise en route, tout ce qui arrive pendant ces heures est appris sans être signalé ; à la fin, un seul
+  # message en donne le nombre. 0 : tout compte dès le départ
+  apprentissage-heures: 24
+  # Une erreur qui n'est plus arrivée depuis ces jours est oubliée : si elle revient, elle est de nouveau nouvelle
+  oublier-jours: 30
+  # Attente entre une erreur nouvelle et le message, pour réunir celles qui arrivent ensemble, en secondes
+  regrouper-secondes: 60
+  # Après un démarrage du serveur, rien ne part avant ce temps, en secondes
+  apres-demarrage-secondes: 120
+  # Temps minimal entre deux messages, en minutes
+  intervalle-minutes: 10
+  # Erreurs décrites au plus dans un message ; les autres y sont comptées
+  par-message: 8
+  # Erreurs gardées au plus dans pannes.yml ; au-delà, les plus anciennes partent
+  memoire-max: 2000
+  # Erreurs montrées par /shentretien pannes
+  lignes: 10
+  # Bruits connus, jamais signalés ni gardés : expressions régulières, majuscules ou non, cherchées dans la ligne comme
+  # logs/latest.log l'écrit (« [fil/ERROR]: [Plugin] message »), suivie de l'exception (« java.io.IOException: message »)
+  ignores:
+    # Joueurs déconnectés et clients qui envoient n'importe quoi : seulement sur les fils du réseau
+    - '^\[Netty .*(connection reset|broken pipe|connection refused|timed? ?out|ClosedChannelException|NativeIoException)'
+    - '^\[Netty .*(badly compressed packet|unknown packet|was larger than i expected)'
+    - '\S+ lost connection: '
+    - 'handleDisconnection\(\) called twice'
+    # Déplacements refusés, serveur en retard
+    - 'moved (too quickly|wrongly)!'
+    - 'can''t keep up! is the server overloaded'
+    # Serveur figé : l'état de tous les fils est écrit à la suite, seule la ligne qui l'annonce compte
+    - '^\[[^\]]*Watchdog[^\]]*\]: (?!.*the server has (stopped responding|not responded))'
+    # Services de Mojang injoignables
+    - 'sessionserver\.mojang\.com|services discovery|com\.mojang\.authlib'
+  discord:
+    # Adresse du webhook du Discord du staff ; vide = rien n'est envoyé, les erreurs se lisent avec /shentretien pannes
+    webhook: ""
+    nom: "SkyHand"
+    # Nom du serveur dans le message ; vide = celui du dossier du serveur
+    serveur: ""

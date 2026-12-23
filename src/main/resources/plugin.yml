@@ -3,7 +3,7 @@ version: '${project.version}'
 main: org.Cry_Legende.sHEntretien.SHEntretien
 api-version: '1.21'
 author: Cry_Legende
-description: "Entretien du serveur fait par le serveur lui-même : garde d'arrêt, purge du journal de la banque des îles et lecture des versions des plugins."
+description: "Entretien du serveur fait par le serveur lui-même : garde d'arrêt, purge du journal de la banque des îles, lecture des versions des plugins et alerte panne."
 # Chargé avant SuperiorSkyblock2 : la purge du journal de la banque des îles se fait avant que SuperiorSkyblock2 n'ouvre
 # sa base.
 loadbefore: [SuperiorSkyblock2]
@@ -11,21 +11,33 @@ loadbefore: [SuperiorSkyblock2]
 commands:
   shentretien:
     description: Administration de SHEntretien.
-    usage: /<command> <statut|versions|reload>
+    usage: /<command> <statut|versions|pannes|reload>
 
 permissions:
   shentretien.admin:
-    description: Toutes les sous-commandes de /shentretien (statut, versions, reload).
+    description: Toutes les sous-commandes de /shentretien (statut, versions, pannes, reload).
     default: op
     children:
       shentretien.admin.statut: true
       shentretien.admin.versions: true
+      shentretien.admin.pannes: true
+      shentretien.admin.pannes.ignorer: true
+      shentretien.admin.pannes.test: true
       shentretien.admin.reload: true
   shentretien.admin.statut:
     description: Ce que l'entretien a fait au démarrage et l'état de la garde d'arrêt (/shentretien statut).
     default: op
   shentretien.admin.versions:
     description: Lire les jars et dire quels plugins demandent une mise à jour (/shentretien versions [version]).
+    default: op
+  shentretien.admin.pannes:
+    description: Voir les erreurs de la console déjà vues et leur détail (/shentretien pannes, pannes voir <n>).
+    default: op
+  shentretien.admin.pannes.ignorer:
+    description: Ne plus signaler une erreur, ou la surveiller de nouveau (/shentretien pannes ignorer <n>).
+    default: op
+  shentretien.admin.pannes.test:
+    description: Envoyer un exemple d'alerte sur Discord (/shentretien pannes test).
     default: op
   shentretien.admin.reload:
     description: Relire config.yml et messages.yml (/shentretien reload).

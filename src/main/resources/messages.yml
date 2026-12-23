@@ -46,3 +46,68 @@ versions:
   eteinte: "&7&l« &e&lSH &8&l» &7La lecture des versions est &céteinte &7dans config.yml."
   cible-illisible: "&7&l« &c&lSH &8&l» &c{cible} &7n'est pas une version de Minecraft (exemple &e26.4&7)."
   statut: "&7&l« &e&lSH &8&l» &7Versions des plugins &8• &7visé &e{cible}&7, &e{nombre} &7à vérifier sur &e{jars} &7jars"
+
+# --- Erreurs de la console (/shentretien pannes) ---
+# {n} = numéro de l'erreur, {nom} = plugin et version, {plugin} = plugin seul, {ligne} = première ligne de l'erreur, {resume} =
+# l'exception ou le début de la ligne, {endroit} = endroit du code, {fois} = combien de fois elle est arrivée, {premiere} et
+# {derniere} = dates (format « date »), {etat} = un des etats. « clic » = commande lancée quand on clique.
+pannes:
+  date: "dd/MM HH:mm"
+  fois-une: "1 fois"
+  fois: "{nombre} fois"
+  etats:
+    nouvelle: "&epas encore signalée"
+    connue: "&adéjà signalée"
+    ignoree: "&8ignorée"
+  statut: "&7&l« &e&lSH &8&l» &7Alerte panne &aactive &8• &e{nombre} &7erreurs connues, &e{lues} &7lignes lues, &e{perdues} &7perdues"
+  eteinte: "&7&l« &e&lSH &8&l» &7L'alerte panne est &céteinte &7dans config.yml."
+  aucune: "&7&l« &a&lSH &8&l» &7Aucune erreur vue dans la console."
+  titre: "&7&l« &e&lSH &8&l» &7Erreurs de la console &8• &e{nombre} &7connues, les &e{montrees} &7dernières"
+  ligne:
+    texte: "&8• &e{n} &f{plugin} &8• &7{resume} &8• &7{fois}"
+    survol:
+      - "&f{nom}"
+      - "&7{ligne}"
+      - "&8{endroit}"
+      - "&7Dernière fois le &e{derniere}&7, {etat}"
+      - ""
+      - "&7Cliquez pour le détail"
+    clic: "/shentretien pannes voir {n}"
+  # {fin} = date de la fin de l'apprentissage
+  apprentissage: "&7Apprentissage jusqu'au &e{fin}&7, rien n'est signalé d'ici là."
+  sans-webhook: "&7Aucun message Discord, &epannes.discord.webhook &7est vide dans config.yml."
+  numero: "&7&l« &c&lSH &8&l» &7Aucune erreur ne porte le numéro &c{n}&7."
+  detail:
+    titre: "&7&l« &e&lSH &8&l» &7Erreur &e{n} &8• &f{nom}"
+    ligne: "&7{ligne}"
+    # {cadre} = une ligne de pile
+    pile: "&8  {cadre}"
+    dates: "&e{fois}&7, première le &e{premiere}&7, dernière le &e{derniere} &8• {etat}"
+    ignorer:
+      texte: "&c&l[Ne plus la signaler]"
+      survol:
+        - "&7Cliquez pour l'ignorer"
+      clic: "/shentretien pannes ignorer {n}"
+    reprendre:
+      texte: "&a&l[La surveiller de nouveau]"
+      survol:
+        - "&7Cliquez pour ne plus l'ignorer"
+      clic: "/shentretien pannes ignorer {n}"
+  ignoree: "&7&l« &a&lSH &8&l» &7Erreur &a{n} &7ignorée, elle ne sera plus jamais signalée."
+  reprise: "&7&l« &a&lSH &8&l» &7Erreur &a{n} &7surveillée de nouveau."
+  essai-envoye: "&7&l« &a&lSH &8&l» &7Exemple envoyé sur Discord."
+  # {erreur} = ce qui a empêché l'envoi
+  essai-rate: "&7&l« &c&lSH &8&l» &7Discord n'a pas pris l'exemple &8• &c{erreur}"
+  # Messages Discord (mise en forme de Discord, pas de codes &). {serveur} = nom du serveur, {nombre} = nombre d'erreurs
+  discord:
+    titre-une: "Nouvelle erreur sur {serveur}"
+    titre: "{nombre} nouvelles erreurs sur {serveur}"
+    panne: "**{nom}** · {fois}\n`{ligne}`\n`{endroit}`"
+    panne-sans-endroit: "**{nom}** · {fois}\n`{ligne}`"
+    autre: "et 1 autre"
+    autres: "et {nombre} autres"
+    pied: "Liste et détail en jeu : /shentretien pannes"
+    appris-titre: "Alerte panne active sur {serveur}"
+    appris: "Apprentissage fini, {nombre} erreurs déjà connues ne seront pas signalées. Une erreur nouvelle arrivera ici, une seule fois."
+    # Ligne de l'exemple envoyé par /shentretien pannes test
+    essai: "Ceci est un essai, il n'y a aucune erreur"
