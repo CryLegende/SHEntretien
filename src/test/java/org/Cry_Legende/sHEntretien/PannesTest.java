@@ -34,6 +34,70 @@ class PannesTest {
             Map.of("SHGuide", new LecteurPannes.Origine("SHGuide", "2.5.0"), "SHMoney", new LecteurPannes.Origine("SHMoney", "1.4.0")),
             "26.4");
 
+    private static LecteurPannes.Lecture avecVersion(String version) {
+        return new LecteurPannes.Lecture("cle", null, new LecteurPannes.Origine("SHGuide", version),
+                erreur("SHGuide", "Erreur", null), null, List.of());
+    }
+
+    private static Pannes.Avis dire(Pannes p, long quand) {
+        Pannes.Avis avis = p.aDire(quand);
+        if (avis != null) {
+            p.dit(avis, true, quand);
+        }
+        return avis;
+    }
+
+    @Test
+    @DisplayName("Une erreur déjà dite revient après une mise à jour : elle est redite, une seule fois, avec les autres revenues")
+    void retourApresMiseAJour() throws Exception {
+        Pannes p = pretes();
+        p.noter(avecVersion("1.0"), T0);
+        assertNotNull(dire(p, T0 + 2 * MINUTE));
+        assertFalse(p.noter(avecVersion("1.0"), T0 + HEURE));
+        assertTrue(p.noter(avecVersion("1.1"), T0 + JOUR));
+        Pannes relue = Pannes.lire(p.ecrire(), reglages(0), T0 + JOUR);
+        relue.demarre(T0 + JOUR);
+        assertNull(relue.aDire(T0 + JOUR + 30 * MINUTE), "les revenues attendent une heure");
+        Pannes.Avis avis = dire(relue, T0 + JOUR + 61 * MINUTE);
+        assertNotNull(avis);
+        assertEquals("version", avis.nouvelles().get(0).revient);
+        assertEquals("1.0", avis.nouvelles().get(0).revientDe);
+        assertFalse(relue.noter(avecVersion("1.1"), T0 + JOUR + 3 * HEURE));
+        assertNull(relue.aDire(T0 + 2 * JOUR));
+    }
+
+    @Test
+    @DisplayName("Sept jours pleins sans une erreur : son retour est redit ; une erreur de chaque semaine ne l'est pas")
+    void retourApresSilence() {
+        Pannes p = pretes();
+        p.noter(avecVersion("1.0"), T0);
+        dire(p, T0 + 2 * MINUTE);
+        assertFalse(p.noter(avecVersion("1.0"), T0 + 7 * JOUR));
+        assertTrue(p.noter(avecVersion("1.0"), T0 + 15 * JOUR));
+        Pannes.Avis avis = dire(p, T0 + 15 * JOUR + 61 * MINUTE);
+        assertEquals("silence", avis.nouvelles().get(0).revient);
+        assertEquals("7", avis.nouvelles().get(0).revientDe);
+    }
+
+    @Test
+    @DisplayName("Arrêt bloqué : le plugin nommé est celui qui se désactive, à sa ligne la plus haute")
+    void arretBloque() throws Exception {
+        Thread principal = new Thread("Server thread");
+        StackTraceElement[] pile = {
+                cadre(null, "java.lang.Thread", "sleep", 1),
+                cadre("SHMoney-1.0.jar", "a.Base", "attendre", 12),
+                cadre("SHGuide-2.5.0.jar", "b.Aide", "fermer", 30),
+                cadre("SHGuide-2.5.0.jar", "b.SHGuide", "onDisable", 40),
+                SERVEUR};
+        GardeArret.Rapport r = GardeArret.examiner(Map.of(principal, pile), PLUGINS, 300);
+        assertEquals("SHGuide 2.5.0", r.nom());
+        assertEquals("Aide.fermer (Aide.java:30)", r.endroit());
+        java.nio.file.Path f = java.nio.file.Files.createTempFile("arret", ".yml");
+        java.nio.file.Files.writeString(f, GardeArret.ecrire(r));
+        assertEquals(r.nom(), GardeArret.lire(f).nom());
+        java.nio.file.Files.delete(f);
+    }
+
     private final Set<String> joueurs = new HashSet<>();
     private final LecteurPannes lecteur = new LecteurPannes(joueurs::contains);
 

@@ -77,6 +77,7 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
         }
         demarrerGarde();
         brancherAlerte();
+        dernierArret();
         PluginCommand commande = getCommand("shentretien");
         if (commande != null) {
             commande.setExecutor(this);
@@ -174,14 +175,33 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
         }
     }
 
+    /** Un arrêt bloqué avant ce démarrage : la console le redit, l'alerte panne l'envoie au staff. */
+    private void dernierArret() {
+        Path fiche = getDataFolder().toPath().resolve(GardeArret.FICHIER);
+        GardeArret.Rapport rapport = java.nio.file.Files.isRegularFile(fiche) ? GardeArret.lire(fiche) : null;
+        if (rapport != null) {
+            // en information : un avertissement serait lu par l'alerte panne comme une erreur de plus
+            getLogger().info("Dernier arrêt bloqué plus de " + rapport.secondes() + " s, "
+                    + (rapport.nom().isEmpty() ? "sans plugin en cause sur le fil principal" : "par " + rapport.nom())
+                    + " (" + rapport.endroit() + "). Piles : plugins/SHEntretien/" + GardeArret.FICHIER);
+            if (this.alerte == null) {
+                GardeArret.ranger(fiche);
+            }
+        }
+    }
+
     private void demarrerGarde() {
         if (this.garde != null) {
             this.garde.arreter();
             this.garde = null;
         }
         if (this.config.getBoolean("garde-arret.active", true)) {
-            this.garde = new GardeArret(getServer(), getLogger(), Math.max(10, this.config.getInt("garde-arret.secondes", 300)));
+            this.garde = new GardeArret(getServer(), getLogger(), Math.max(10, this.config.getInt("garde-arret.secondes", 300)),
+                    getDataFolder().toPath());
             this.garde.demarrer();
+            // tous les plugins activés : leurs noms sont notés tant que le serveur répond
+            GardeArret g = this.garde;
+            getServer().getScheduler().runTask(this, () -> g.connaitre(AlertePannes.plugins()));
         }
     }
 

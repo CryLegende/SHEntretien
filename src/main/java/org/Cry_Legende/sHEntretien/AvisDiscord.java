@@ -38,6 +38,15 @@ final class AvisDiscord {
                 textes.texte("pannes.discord.pied", communes), COULEUR);
     }
 
+    /** L'alerte d'un arrêt bloqué, écrite au démarrage qui le suit. */
+    static String arret(GardeArret.Rapport r, ReglagesPannes reglages, String serveur, Textes textes) {
+        Map<String, String> valeurs = Map.of("serveur", serveur, "nom", code(r.nom()), "secondes", String.valueOf(r.secondes()),
+                "endroit", code(r.endroit()), "autres", code(String.join(", ", r.autres())));
+        String corps = textes.texte(r.nom().isEmpty() ? "pannes.discord.arret-sans-plugin" : "pannes.discord.arret", valeurs);
+        return Discord.encart(reglages.nom(), textes.texte("pannes.discord.arret-titre", valeurs), corps,
+                textes.texte("pannes.discord.arret-pied", valeurs), COULEUR);
+    }
+
     private static String erreurs(List<Panne> nouvelles, int max, Textes textes) {
         StringBuilder corps = new StringBuilder();
         int montrees = 0;
@@ -45,6 +54,10 @@ final class AvisDiscord {
             String bloc = textes.texte(p.endroit.isEmpty() ? "pannes.discord.panne-sans-endroit" : "pannes.discord.panne",
                     Map.of("n", String.valueOf(p.numero), "nom", p.nom(), "plugin", p.plugin, "version", p.version,
                             "fois", fois(p.nombre, textes), "ligne", code(p.ligne), "endroit", code(p.endroit)));
+            if (!p.revient.isEmpty()) {
+                bloc += "\n" + textes.texte("pannes.discord.revient-" + p.revient,
+                        Map.of("avant", p.revientDe, "apres", p.version));
+            }
             if (montrees == max || corps.length() + bloc.length() > CORPS_MAX) {
                 break;
             }

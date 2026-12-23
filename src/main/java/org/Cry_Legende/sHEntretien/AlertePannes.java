@@ -60,6 +60,9 @@ final class AlertePannes implements Listener {
     private long dernierMenage;
     private boolean ecrireVite;
     private int echecs;
+    /** L'arrêt bloqué du lancement précédent part avant ce moment plus tard ; Long.MAX_VALUE tant que le serveur démarre. */
+    private long arretPas = Long.MAX_VALUE;
+    private volatile long demarreA;
     private boolean erreurDite;
 
     AlertePannes(SHEntretien plugin, ReglagesPannes reglages) {
@@ -83,7 +86,8 @@ final class AlertePannes implements Listener {
         for (Player p : Bukkit.getOnlinePlayers()) {
             pseudos.put(nu(p.getName()), Long.MAX_VALUE);
         }
-        pannes.demarre(System.currentTimeMillis());
+        demarreA = System.currentTimeMillis();
+        pannes.demarre(demarreA);
     }
 
     void regler(ReglagesPannes nouveaux) {
@@ -164,6 +168,7 @@ final class AlertePannes implements Listener {
                 long maintenant = System.currentTimeMillis();
                 if (!fin) {
                     dire(maintenant);
+                    direArret(maintenant);
                     menage(maintenant);
                 }
                 if (fin || maintenant - derniereEcriture >= (ecrireVite ? 5_000 : MINUTE)) {
@@ -197,7 +202,7 @@ final class AlertePannes implements Listener {
         }
     }
 
-    private static LecteurPannes.Plugins plugins() {
+    static LecteurPannes.Plugins plugins() {
         Map<String, LecteurPannes.Origine> parChargeur = new HashMap<>();
         Map<String, LecteurPannes.Origine> parJournal = new HashMap<>();
         for (Plugin p : Bukkit.getPluginManager().getPlugins()) {
@@ -250,6 +255,30 @@ final class AlertePannes implements Listener {
             plugin.getLogger().warning("Alerte panne : message pas envoyé à Discord (" + erreur + "), nouvel essai plus tard.");
         }
         pannes.reporter(maintenant + Math.min(60, 1L << Math.min(echecs - 1, 6)) * MINUTE);
+    }
+
+    /** L'arrêt que la garde a dû couper avant ce démarrage : dit une fois, puis le fichier est mis de côté. */
+    private void direArret(long maintenant) {
+        if (demarreA == 0) {
+            return;
+        }
+        if (arretPas == Long.MAX_VALUE) {
+            arretPas = demarreA + reglages.apresDemarrage();
+        }
+        Path fiche = plugin.getDataFolder().toPath().resolve(GardeArret.FICHIER);
+        if (maintenant < arretPas || !Files.isRegularFile(fiche)) {
+            return;
+        }
+        GardeArret.Rapport rapport = GardeArret.lire(fiche);
+        if (rapport != null && Discord.configure(reglages.webhook())) {
+            String erreur = Discord.envoyer(reglages.webhook(), AvisDiscord.arret(rapport, reglages, serveur(), plugin::texte));
+            if (erreur != null) {
+                plugin.getLogger().info("Alerte d'arrêt bloqué pas envoyée à Discord (" + erreur + "), nouvel essai plus tard.");
+                arretPas = maintenant + 5 * MINUTE;
+                return;
+            }
+        }
+        GardeArret.ranger(fiche);
     }
 
     private String message(Pannes.Avis avis) {

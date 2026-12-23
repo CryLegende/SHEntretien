@@ -104,6 +104,15 @@ pannes:
     titre: "{nombre} nouvelles erreurs sur {serveur}"
     panne: "**{nom}** · {fois}\n`{ligne}`\n`{endroit}`"
     panne-sans-endroit: "**{nom}** · {fois}\n`{ligne}`"
+    # Ligne ajoutée sous une erreur déjà connue qui revient
+    revient-version: "*revenue après la mise à jour {avant} → {apres}*"
+    revient-silence: "*revenue après {avant} jours sans elle*"
+    # Arrêt bloqué, envoyé au démarrage suivant. {nom} = plugin et version, {endroit} = ligne de code, {autres} = plugins
+    # qui avaient encore un fil, {secondes} = durée avant la coupure
+    arret-titre: "Arrêt bloqué sur {serveur}"
+    arret: "**{nom}** bloquait l'arrêt depuis plus de {secondes} s : le serveur a été coupé puis relancé.\n`{endroit}`\nÀ faire : chercher une mise à jour de ce plugin, ou le signaler à son auteur."
+    arret-sans-plugin: "L'arrêt a duré plus de {secondes} s : le serveur a été coupé puis relancé. Aucun plugin sur le fil principal.\n`{endroit}`\nPlugins encore au travail : {autres}"
+    arret-pied: "Détail : plugins/SHEntretien/arret-bloque-dernier.yml"
     autre: "et 1 autre"
     autres: "et {nombre} autres"
     pied: "Liste et détail en jeu : /shentretien pannes"

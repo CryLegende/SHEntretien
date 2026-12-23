@@ -22,6 +22,12 @@ final class Panne {
     boolean dite;
     /** Le staff ne veut plus en entendre parler. */
     boolean ignoree;
+    /** Version du plugin quand elle a été dite (ou apprise). */
+    String versionDite = "";
+    /** Pourquoi une erreur déjà dite est à redire : « version », « silence », vide pour une erreur jamais vue. */
+    String revient = "";
+    /** L'ancienne version, ou le nombre de jours sans elle. */
+    String revientDe = "";
 
     Panne(int numero, String cle, long premiere) {
         this.numero = numero;
@@ -41,6 +47,9 @@ final class Panne {
         p.nombre = nombre;
         p.dite = dite;
         p.ignoree = ignoree;
+        p.versionDite = versionDite;
+        p.revient = revient;
+        p.revientDe = revientDe;
         return p;
     }
 

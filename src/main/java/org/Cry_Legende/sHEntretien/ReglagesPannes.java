@@ -17,9 +17,11 @@ import java.util.regex.PatternSyntaxException;
  * @param regrouper      attente entre la première nouveauté et le message
  * @param apresDemarrage temps après un démarrage avant lequel rien ne part
  * @param intervalle     temps minimal entre deux messages
+ * @param silenceJours   jours pleins sans une erreur après lesquels son retour est redit (0 : jamais)
+ * @param regrouperRetours attente avant de redire les erreurs revenues, pour les réunir en un seul message
  */
 record ReglagesPannes(boolean active, List<String> nosPlugins, long apprentissage, long oublier, long regrouper, long apresDemarrage,
-                      long intervalle, int parMessage, int memoireMax, int lignes, List<Pattern> ignores,
+                      long intervalle, int silenceJours, long regrouperRetours, int parMessage, int memoireMax, int lignes, List<Pattern> ignores,
                       String webhook, String nom, String serveur) {
 
     /** @param avertir reçoit une ligne pour chaque motif illisible, qui est laissé de côté */
@@ -39,6 +41,8 @@ record ReglagesPannes(boolean active, List<String> nosPlugins, long apprentissag
                 duree(c, "pannes.regrouper-secondes", 60, Duration.ofSeconds(1)),
                 duree(c, "pannes.apres-demarrage-secondes", 120, Duration.ofSeconds(1)),
                 duree(c, "pannes.intervalle-minutes", 10, Duration.ofMinutes(1)),
+                Math.max(0, c.getInt("pannes.silence-jours", 7)),
+                duree(c, "pannes.revenues-regrouper-minutes", 60, Duration.ofMinutes(1)),
                 Math.max(1, c.getInt("pannes.par-message", 8)),
                 Math.max(10, c.getInt("pannes.memoire-max", 2000)),
                 Math.max(1, c.getInt("pannes.lignes", 10)),

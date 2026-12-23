@@ -4,6 +4,8 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,7 +15,8 @@ import java.util.stream.Collectors;
 
 /**
  * Les erreurs de la console déjà vues, et ce qu'il faut en dire : une erreur nouvelle est signalée une seule fois, avec les
- * autres nouvelles du moment. Ne touche ni le serveur, ni un fichier, ni le réseau ; l'heure est donnée par celui qui
+ * autres nouvelles du moment. Une erreur déjà dite redevient à dire quand elle revient après une mise à jour de son plugin,
+ * ou après plusieurs jours sans elle. Ne touche ni le serveur, ni un fichier, ni le réseau ; l'heure est donnée par celui qui
  * appelle. Chaque méthode peut être appelée de n'importe quel fil.
  */
 final class Pannes {
@@ -38,6 +41,8 @@ final class Pannes {
     private long dernierEnvoi;
     /** Arrivée de la première erreur pas encore signalée, 0 s'il n'y en a pas. */
     private long premiereNouveaute;
+    /** Retour de la première erreur connue à redire, 0 s'il n'y en a pas : elles sont réunies plus longtemps. */
+    private long premierRetour;
     /** Rien ne part avant : serveur qui démarre, ou Discord qui n'a pas répondu. */
     private long pasAvant = Long.MAX_VALUE;
     private boolean change;
@@ -69,12 +74,14 @@ final class Pannes {
             p = null;
         }
         boolean nouvelle = p == null;
+        boolean revenue = !nouvelle && revenir(p, l.origine().version(), maintenant);
         if (nouvelle) {
             p = new Panne(suivant++, l.cle(), maintenant);
             p.plugin = l.origine().plugin();
             p.exception = l.exception();
             p.ligne = l.texte();
             p.dite = apprend(maintenant);
+            p.versionDite = p.dite ? l.origine().version() : "";
             if (!p.dite && premiereNouveaute == 0) {
                 premiereNouveaute = maintenant;
             }
@@ -91,7 +98,44 @@ final class Pannes {
             connues.put(p.cle, p);
             borner();
         }
-        return nouvelle;
+        return nouvelle || revenue;
+    }
+
+    /** Une erreur déjà dite qui est de nouveau à dire. Pendant l'apprentissage, elle est seulement retenue. */
+    private boolean revenir(Panne p, String version, long maintenant) {
+        if (!p.dite || p.ignoree) {
+            return false;
+        }
+        String raison = "";
+        String de = "";
+        int silence = reglages.silenceJours();
+        long jours = jour(maintenant) - jour(p.derniere) - 1;
+        if (!p.versionDite.isEmpty() && !version.isEmpty() && !p.versionDite.equals(version)) {
+            raison = "version";
+            de = p.versionDite;
+        } else if (silence > 0 && jours >= silence) {
+            raison = "silence";
+            de = String.valueOf(jours);
+        }
+        if (raison.isEmpty()) {
+            return false;
+        }
+        if (apprend(maintenant)) {
+            p.versionDite = version;
+            return false;
+        }
+        p.dite = false;
+        p.revient = raison;
+        p.revientDe = de;
+        if (premierRetour == 0) {
+            premierRetour = maintenant;
+        }
+        return true;
+    }
+
+    /** Le jour du calendrier : « sept jours pleins sans elle » ne compte ni le jour où elle a été vue, ni celui où elle revient. */
+    private static long jour(long instant) {
+        return Instant.ofEpochMilli(instant).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay();
     }
 
     private boolean oubliable(Panne p, long maintenant) {
@@ -129,12 +173,17 @@ final class Pannes {
         if (!appris && !apprend(maintenant)) {
             return new Avis(List.of(), (int) connues.values().stream().filter(p -> p.dite).count());
         }
-        if (premiereNouveaute == 0 || maintenant < premiereNouveaute + reglages.regrouper()) {
+        boolean neuves = premiereNouveaute != 0 && maintenant >= premiereNouveaute + reglages.regrouper();
+        boolean revenues = premierRetour != 0 && maintenant >= premierRetour + reglages.regrouperRetours();
+        if (!neuves && !revenues) {
             return null;
         }
-        List<Panne> nouvelles = connues.values().stream().filter(p -> !p.dite && !p.ignoree).map(Panne::copie).toList();
+        // les jamais vues d'abord : ce sont elles qu'il faut lire quand le message déborde
+        List<Panne> nouvelles = connues.values().stream().filter(p -> !p.dite && !p.ignoree)
+                .sorted(Comparator.comparing((Panne p) -> !p.revient.isEmpty())).map(Panne::copie).toList();
         if (nouvelles.isEmpty()) {
             premiereNouveaute = 0;
+            premierRetour = 0;
             return null;
         }
         return new Avis(nouvelles, -1);
@@ -142,7 +191,7 @@ final class Pannes {
 
     /** Vrai tant qu'une erreur attend d'être signalée. */
     synchronized boolean attend() {
-        return premiereNouveaute != 0;
+        return premiereNouveaute != 0 || premierRetour != 0;
     }
 
     /**
@@ -156,11 +205,15 @@ final class Pannes {
         }
         Set<String> cles = avis.nouvelles().stream().map(p -> p.cle).collect(Collectors.toSet());
         premiereNouveaute = 0;
+        premierRetour = 0;
         for (Panne p : connues.values()) {
-            p.dite |= cles.contains(p.cle);
-            if (!p.dite && !p.ignoree && premiereNouveaute == 0) {
-                premiereNouveaute = p.premiere;
+            if (cles.contains(p.cle)) {
+                p.dite = true;
+                p.versionDite = p.version;
+                p.revient = "";
+                p.revientDe = "";
             }
+            attendre(p);
         }
         if (envoye) {
             dernierEnvoi = maintenant;
@@ -195,11 +248,27 @@ final class Pannes {
                 p.ignoree = !p.ignoree;
                 // reprise en surveillance, elle reste connue : seule une erreur nouvelle se signale
                 p.dite = true;
+                p.versionDite = p.version;
+                p.revient = "";
+                p.revientDe = "";
                 change = true;
                 return p.copie();
             }
         }
         return null;
+    }
+
+    private void attendre(Panne p) {
+        if (p.dite || p.ignoree) {
+            return;
+        }
+        if (p.revient.isEmpty()) {
+            if (premiereNouveaute == 0) {
+                premiereNouveaute = p.premiere;
+            }
+        } else if (premierRetour == 0) {
+            premierRetour = p.derniere;
+        }
     }
 
     // ------------------------------------------------------------------ mémoire
@@ -243,6 +312,11 @@ final class Pannes {
             s.set("nombre", p.nombre);
             s.set("dite", p.dite);
             s.set("ignoree", p.ignoree);
+            s.set("version-dite", p.versionDite);
+            if (!p.revient.isEmpty()) {
+                s.set("revient", p.revient);
+                s.set("revient-de", p.revientDe);
+            }
         }
         return y.saveToString();
     }
@@ -277,11 +351,13 @@ final class Pannes {
             p.nombre = s.getLong("nombre", 1);
             p.dite = s.getBoolean("dite", true);
             p.ignoree = s.getBoolean("ignoree", false);
+            // un fichier écrit avant : la dernière version vue tient lieu de version dite
+            p.versionDite = s.getString("version-dite", p.dite ? p.version : "");
+            p.revient = s.getString("revient", "");
+            p.revientDe = s.getString("revient-de", "");
             pannes.connues.put(p.cle, p);
             pannes.suivant = Math.max(pannes.suivant, p.numero + 1);
-            if (!p.dite && !p.ignoree && pannes.premiereNouveaute == 0) {
-                pannes.premiereNouveaute = p.premiere;
-            }
+            pannes.attendre(p);
         }
         return pannes;
     }

@@ -25,7 +25,8 @@
 # ======================================================================== #
 
 garde-arret:
-  # Coupe la JVM quand l'arrêt du serveur dure plus longtemps que ça
+  # Coupe la JVM quand l'arrêt du serveur dure plus longtemps que ça. Le plugin en cause et les piles sont écrits dans
+  # arret-bloque.yml, et l'alerte panne le dit au staff au démarrage suivant
   active: true
   # En secondes
   secondes: 300
@@ -89,6 +90,11 @@ pannes:
   apprentissage-heures: 24
   # Une erreur qui n'est plus arrivée depuis ces jours est oubliée : si elle revient, elle est de nouveau nouvelle
   oublier-jours: 30
+  # Une erreur déjà signalée est signalée de nouveau quand elle revient après une mise à jour de son plugin, ou après ce
+  # nombre de jours entiers sans elle (0 : seulement après une mise à jour)
+  silence-jours: 7
+  # Ces erreurs revenues sont réunies pendant ce temps avant de partir, en un seul message, en minutes
+  revenues-regrouper-minutes: 60
   # Attente entre une erreur nouvelle et le message, pour réunir celles qui arrivent ensemble, en secondes
   regrouper-secondes: 60
   # Après un démarrage du serveur, rien ne part avant ce temps, en secondes

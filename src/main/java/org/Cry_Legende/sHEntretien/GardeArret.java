@@ -1,7 +1,19 @@
 package org.Cry_Legende.sHEntretien;
 
 import org.bukkit.Server;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.logging.Logger;
 
 /**
@@ -9,14 +21,36 @@ import java.util.logging.Logger;
  * plugin bloqué pendant l'arrêt (SuperiorSkyblock2 qui attend ses tâches de chunks, déjà vu sur Opale) laisserait sinon le
  * serveur hors ligne jusqu'à une intervention ; le script de lancement du serveur le relance dès que la JVM sort.
  * <p>
+ * Avant de couper, il écrit la pile du fil principal et des fils des plugins, avec le plugin en cause, dans
+ * {@value #FICHIER} : l'alerte part au démarrage suivant.
+ * <p>
  * Le fil ne dépend pas de l'ordre où les plugins sont désactivés : il voit l'arrêt commencer, même quand un plugin désactivé
  * avant SHEntretien reste bloqué.
  */
 final class GardeArret {
 
-    private final Thread fil;
+    static final String FIL = "SHEntretien garde d'arrêt";
+    static final String FICHIER = "arret-bloque.yml";
+    private static final String RANGE = "arret-bloque-dernier.yml";
+    private static final String FIL_PRINCIPAL = "Server thread";
+    private static final int LIGNES_PRINCIPAL = 80;
+    private static final int LIGNES_AUTRE = 25;
+    private static final int FILS_MAX = 20;
 
-    GardeArret(Server serveur, Logger journal, int secondes) {
+    /**
+     * Ce qu'un arrêt bloqué a laissé.
+     *
+     * @param nom     « SHGuide 2.5.0 » : le plugin en cause sur le fil principal, vide si aucun
+     * @param endroit la ligne de code où ce fil attendait
+     * @param autres  sans plugin sur le fil principal, ceux qui ont encore un fil
+     */
+    record Rapport(int secondes, String nom, String endroit, List<String> autres, List<String> piles) {
+    }
+
+    private final Thread fil;
+    private volatile LecteurPannes.Plugins plugins = new LecteurPannes.Plugins(Map.of(), Map.of(), "");
+
+    GardeArret(Server serveur, Logger journal, int secondes, Path dossier) {
         this.fil = new Thread(() -> {
             try {
                 while (!serveur.isStopping()) {
@@ -24,16 +58,141 @@ final class GardeArret {
                 }
                 journal.info("Arrêt du serveur commencé : la JVM est coupée s'il dure plus de " + secondes + " s.");
                 Thread.sleep(secondes * 1000L);
-                String texte = "L'arrêt du serveur dure depuis " + secondes + " s : la JVM est coupée, le script de lancement relance le serveur.";
-                journal.severe(texte);
-                System.err.println("[SHEntretien] " + texte);
-                Runtime.getRuntime().halt(1);
+                couper(journal, secondes, dossier);
             } catch (InterruptedException e) {
                 // SHEntretien désactivé hors d'un arrêt (rechargement) : la garde s'arrête avec lui
                 Thread.currentThread().interrupt();
             }
-        }, "SHEntretien garde d'arrêt");
+        }, FIL);
         this.fil.setDaemon(true);
+    }
+
+    private void couper(Logger journal, int secondes, Path dossier) {
+        try {
+            Rapport r = examiner(Thread.getAllStackTraces(), plugins, secondes);
+            // le fichier d'abord, sans passer par le journal : un journal coincé ne doit rien faire perdre
+            Files.createDirectories(dossier);
+            Files.writeString(dossier.resolve(FICHIER), ecrire(r), StandardCharsets.UTF_8);
+            String qui = r.nom().isEmpty() ? "aucun plugin sur le fil principal" : "bloqué par " + r.nom();
+            journal.severe("Arrêt bloqué plus de " + secondes + " s, " + qui + " (" + r.endroit()
+                    + "). La JVM est coupée, le script de lancement relance le serveur.");
+            r.piles().forEach(System.err::println);
+        } catch (Throwable t) {
+            System.err.println("[SHEntretien] Piles de l'arrêt bloqué pas écrites : " + t);
+        } finally {
+            System.err.println("[SHEntretien] L'arrêt du serveur dure depuis " + secondes + " s : la JVM est coupée.");
+            Runtime.getRuntime().halt(1);
+        }
+    }
+
+    /** Lit les piles : le plugin en cause est celui dont le onDisable est sur le fil principal, sinon le premier de sa pile. */
+    static Rapport examiner(Map<Thread, StackTraceElement[]> fils, LecteurPannes.Plugins plugins, int secondes) {
+        List<String> piles = new ArrayList<>();
+        String nom = "";
+        String endroit = "";
+        for (Map.Entry<Thread, StackTraceElement[]> f : fils.entrySet()) {
+            if (!f.getKey().getName().equals(FIL_PRINCIPAL)) {
+                continue;
+            }
+            StackTraceElement[] pile = f.getValue();
+            StackTraceElement cause = null;
+            for (StackTraceElement e : pile) {
+                if (LecteurPannes.parChargeur(e, plugins) != null) {
+                    if (cause == null) {
+                        cause = e;
+                    }
+                    if (e.getMethodName().equals("onDisable")) {
+                        LecteurPannes.Origine desactive = LecteurPannes.parChargeur(e, plugins);
+                        // l'endroit reste la ligne la plus haute de ce plugin, là où il attend
+                        for (StackTraceElement haut : pile) {
+                            LecteurPannes.Origine o = LecteurPannes.parChargeur(haut, plugins);
+                            if (o != null && o.plugin().equals(desactive.plugin())) {
+                                cause = haut;
+                                break;
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+            if (cause != null) {
+                LecteurPannes.Origine o = LecteurPannes.parChargeur(cause, plugins);
+                nom = o.version().isEmpty() ? o.plugin() : o.plugin() + " " + o.version();
+                endroit = endroit(cause);
+            } else if (pile.length > 0) {
+                endroit = endroit(pile[0]);
+            }
+            ajouter(piles, f.getKey(), pile, LIGNES_PRINCIPAL);
+        }
+        Set<String> autres = new LinkedHashSet<>();
+        int gardes = 0;
+        for (Map.Entry<Thread, StackTraceElement[]> f : fils.entrySet()) {
+            String fil = f.getKey().getName();
+            if (fil.equals(FIL_PRINCIPAL) || fil.equals(FIL) || fil.startsWith("SHEntretien ")) {
+                continue;
+            }
+            boolean dePlugin = false;
+            for (StackTraceElement e : f.getValue()) {
+                LecteurPannes.Origine o = LecteurPannes.parChargeur(e, plugins);
+                if (o != null) {
+                    dePlugin = true;
+                    autres.add(o.plugin());
+                }
+            }
+            if (dePlugin && gardes++ < FILS_MAX) {
+                ajouter(piles, f.getKey(), f.getValue(), LIGNES_AUTRE);
+            }
+        }
+        return new Rapport(secondes, nom, endroit, nom.isEmpty() ? autres.stream().limit(10).toList() : List.of(), piles);
+    }
+
+    private static void ajouter(List<String> piles, Thread fil, StackTraceElement[] pile, int max) {
+        piles.add("Fil « " + fil.getName() + " » (" + fil.getState() + ")");
+        for (int i = 0; i < pile.length && i < max; i++) {
+            piles.add("  at " + pile[i]);
+        }
+    }
+
+    private static String endroit(StackTraceElement c) {
+        return LecteurPannes.nomCourt(c.getClassName()) + "." + c.getMethodName()
+                + (c.getFileName() == null ? "" : " (" + c.getFileName() + (c.getLineNumber() < 0 ? "" : ":" + c.getLineNumber()) + ")");
+    }
+
+    static String ecrire(Rapport r) {
+        YamlConfiguration y = new YamlConfiguration();
+        y.options().setHeader(List.of("Dernier arrêt coupé par la garde de SHEntretien : le plugin en cause et les piles."));
+        y.set("date", java.time.LocalDateTime.now().withNano(0).toString());
+        y.set("secondes", r.secondes());
+        y.set("plugin", r.nom());
+        y.set("endroit", r.endroit());
+        y.set("autres", r.autres());
+        y.set("piles", r.piles());
+        return y.saveToString();
+    }
+
+    /** Null si le fichier ne se lit pas. */
+    static Rapport lire(Path fiche) {
+        try {
+            YamlConfiguration y = new YamlConfiguration();
+            y.loadFromString(Files.readString(fiche, StandardCharsets.UTF_8));
+            return new Rapport(y.getInt("secondes"), y.getString("plugin", ""), y.getString("endroit", ""),
+                    y.getStringList("autres"), y.getStringList("piles"));
+        } catch (IOException | InvalidConfigurationException e) {
+            return null;
+        }
+    }
+
+    /** L'arrêt est dit : la fiche reste lisible sous un autre nom. */
+    static void ranger(Path fiche) {
+        try {
+            Files.move(fiche, fiche.resolveSibling(RANGE), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            // elle sera redite au prochain démarrage
+        }
+    }
+
+    void connaitre(LecteurPannes.Plugins connus) {
+        this.plugins = connus;
     }
 
     void demarrer() {

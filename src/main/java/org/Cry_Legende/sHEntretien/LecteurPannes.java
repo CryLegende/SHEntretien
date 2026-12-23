@@ -187,7 +187,7 @@ final class LecteurPannes {
     }
 
     /** Le plugin de cette ligne de pile, null si elle n'est pas à un plugin. Le serveur nomme leur chargeur d'après leur fichier. */
-    private static Origine parChargeur(StackTraceElement e, Plugins plugins) {
+    static Origine parChargeur(StackTraceElement e, Plugins plugins) {
         String chargeur = e.getClassLoaderName();
         if (chargeur == null) {
             return null;

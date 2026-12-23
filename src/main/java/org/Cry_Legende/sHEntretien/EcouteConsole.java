@@ -72,7 +72,7 @@ final class EcouteConsole extends AbstractAppender {
         Throwable erreur = e.getThrown();
         String journal = e.getLoggerName() == null ? "" : e.getLoggerName();
         if (!e.getLevel().isMoreSpecificThan(Level.ERROR) && erreur == null && !surveille(journal)
-                || e.getThreadId() == filLecteur) {
+                || e.getThreadId() == filLecteur || GardeArret.FIL.equals(e.getThreadName())) {
             return;
         }
         lues.increment();

@@ -16,11 +16,13 @@
 
 L'entretien du serveur se fait à l'intérieur du serveur, sans tâche planifiée autour de lui : copier le dossier du serveur sur une autre machine suffit pour le garder.
 
-Utilisé sur : **Opale**.
+Utilisé sur : **Opale** (tout), **lobby** et **login** (garde d'arrêt et alerte panne ; `banque-iles.active` et `versions.active` à `false`).
 
 ## Garde d'arrêt
 
 Un fil regarde si le serveur s'arrête. Quand un arrêt dure plus de `garde-arret.secondes` (300 par défaut), par exemple un plugin bloqué pendant sa désactivation, la JVM est coupée et le script de lancement du serveur le relance. Le fil voit l'arrêt commencer quel que soit l'ordre de désactivation des plugins : il agit même quand le plugin bloqué est désactivé avant SHEntretien. Un arrêt normal finit bien avant et n'est jamais touché.
+
+Avant de couper, la garde écrit `arret-bloque.yml` : le plugin en cause (celui dont le `onDisable` est sur le fil principal), la ligne de code et les piles du fil principal et des fils des plugins. Au démarrage suivant, la console le redit et l'alerte panne l'envoie au staff ; le fichier devient `arret-bloque-dernier.yml`.
 
 ## Journal de la banque des îles
 
@@ -33,6 +35,7 @@ Quand une erreur **nouvelle** apparaît dans la console, le staff reçoit un seu
 - **Ce qui est lu** : les lignes ERROR et FATAL, les avertissements écrits avec une exception, et tous les avertissements des plugins dont le nom commence par une entrée de `pannes.nos-plugins`. L'écoute est posée au chargement de SHEntretien, donc avant l'activation des autres plugins ; elle ne fait que mettre la ligne dans une file, tout le reste se passe sur un fil à part. Une erreur imprimée ligne par ligne par `printStackTrace()` n'est pas lue.
 - **Ce qui reconnaît une erreur** : avec une exception, le plugin, l'exception d'origine et les trois premières lignes de pile qui appartiennent à un plugin (jamais le numéro de ligne, qui change à chaque version). Sans exception, ou sans aucun plugin dans la pile, le texte sans ce qui varie : nombres, UUID, pseudos des joueurs connectés ou partis depuis moins de dix minutes, coordonnées, adresses.
 - **Mémoire** (`pannes.yml`, écrit par le plugin) : première et dernière fois, nombre de fois, version du plugin, endroit du code. Elle survit aux redémarrages : une erreur connue le reste, une erreur pas encore signalée l'est après le démarrage. Une erreur qui n'est plus arrivée depuis `oublier-jours` est oubliée et redevient nouvelle.
+- **Retour** : une erreur déjà signalée l'est de nouveau quand elle revient après une mise à jour de son plugin, ou après `silence-jours` jours entiers sans elle (7). Ces revenues sont réunies pendant `revenues-regrouper-minutes` (60) pour partir en un seul message ; une erreur jamais vue n'attend pas et les emporte avec elle.
 - **Le message** part `regrouper-secondes` après la première erreur nouvelle, jamais avant `apres-demarrage-secondes` après un démarrage, et au plus toutes les `intervalle-minutes`. Il donne le serveur, le plugin et sa version, la première ligne (200 caractères), l'endroit du code et le nombre de fois, pour `par-message` erreurs au plus ; les autres y sont comptées. Discord injoignable : rien n'est perdu, l'envoi est réessayé de plus en plus lentement.
 - **Première mise en route** : tout ce qui arrive pendant `apprentissage-heures` est appris sans être signalé, et un seul message en donne le nombre à la fin.
 - **Jamais dans un message** : adresse IP, mot de passe, jeton, adresse mail, chemin et paramètres d'une adresse, ni ce qu'un joueur a tapé derrière une commande.
