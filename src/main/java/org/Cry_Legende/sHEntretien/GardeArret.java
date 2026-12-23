@@ -67,7 +67,21 @@ final class GardeArret {
         this.fil.setDaemon(true);
     }
 
+    /** Écrire les piles peut se bloquer à son tour (journal coincé) : un autre fil le fait, et la coupure l'attend 10 s au plus. */
     private void couper(Logger journal, int secondes, Path dossier) {
+        try {
+            Thread notes = new Thread(() -> noter(journal, secondes, dossier), FIL);
+            notes.setDaemon(true);
+            notes.start();
+            notes.join(10_000L);
+        } catch (Throwable t) {
+            // la coupure se fait dans tous les cas
+        } finally {
+            Runtime.getRuntime().halt(1);
+        }
+    }
+
+    private void noter(Logger journal, int secondes, Path dossier) {
         try {
             Rapport r = examiner(Thread.getAllStackTraces(), plugins, secondes);
             // le fichier d'abord, sans passer par le journal : un journal coincé ne doit rien faire perdre
@@ -79,10 +93,8 @@ final class GardeArret {
             r.piles().forEach(System.err::println);
         } catch (Throwable t) {
             System.err.println("[SHEntretien] Piles de l'arrêt bloqué pas écrites : " + t);
-        } finally {
-            System.err.println("[SHEntretien] L'arrêt du serveur dure depuis " + secondes + " s : la JVM est coupée.");
-            Runtime.getRuntime().halt(1);
         }
+        System.err.println("[SHEntretien] L'arrêt du serveur dure depuis " + secondes + " s : la JVM est coupée.");
     }
 
     /** Lit les piles : le plugin en cause est celui dont le onDisable est sur le fil principal, sinon le premier de sa pile. */

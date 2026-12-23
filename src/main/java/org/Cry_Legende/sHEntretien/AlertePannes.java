@@ -279,6 +279,8 @@ final class AlertePannes implements Listener {
             }
         }
         GardeArret.ranger(fiche);
+        // dit une seule fois par démarrage, même si la fiche n'a pas pu être mise de côté
+        arretPas = Long.MAX_VALUE - 1;
     }
 
     private String message(Pannes.Avis avis) {
