@@ -109,6 +109,8 @@ pannes:
     - '^\[Netty .*(badly compressed packet|unknown packet|was larger than i expected)'
     - '\S+ lost connection: '
     - 'handleDisconnection\(\) called twice'
+    # Pics de lag : SHLagWatch les garde et les explique avec /lagwatch
+    - '\[SHLagWatch\] (Tick took|Main thread stalled)'
     # Déplacements refusés, serveur en retard
     - 'moved (too quickly|wrongly)!'
     - 'can''t keep up! is the server overloaded'
