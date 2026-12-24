@@ -29,8 +29,8 @@ import java.util.Map;
 /**
  * Entretien du serveur fait par le serveur lui-même : la garde d'arrêt (coupe la JVM d'un arrêt bloqué), la purge
  * du journal de la banque des îles à chaque démarrage avant que SuperiorSkyblock2 n'ouvre sa base, la lecture
- * des jars qui dit quels plugins demandent une mise à jour pour la version de Minecraft visée, et l'alerte panne
- * (une erreur nouvelle dans la console prévient le staff).
+ * des jars qui dit quels plugins demandent une mise à jour pour la version de Minecraft visée, l'alerte panne
+ * (une erreur nouvelle dans la console prévient le staff) et la copie locale des têtes de HeadDatabase.
  */
 public final class SHEntretien extends JavaPlugin implements TabExecutor {
 
@@ -84,6 +84,26 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
             commande.setTabCompleter(this);
         }
         programmerLectureVersions();
+        programmerCopieTetes();
+    }
+
+    /** Une fois par démarrage, quand HeadDatabase a fini de charger ses têtes. Sans lui, il n'y a rien à copier. */
+    private void programmerCopieTetes() {
+        if (!this.config.getBoolean("tetes.copie-locale", true)) {
+            return;
+        }
+        long secondes = Math.max(60L, this.config.getLong("tetes.attendre-secondes", 300L));
+        getServer().getScheduler().runTaskLaterAsynchronously(this, () -> {
+            Plugin tetes = getServer().getPluginManager().getPlugin("HeadDatabase");
+            if (tetes == null || !tetes.isEnabled()) {
+                return;
+            }
+            try {
+                getLogger().info("Copie locale des têtes de HeadDatabase : " + CopieTetes.ecrire(tetes) + ".");
+            } catch (IOException | ReflectiveOperationException | RuntimeException | LinkageError e) {
+                getLogger().warning("Copie locale des têtes de HeadDatabase impossible : " + e);
+            }
+        }, secondes * 20L);
     }
 
     /**

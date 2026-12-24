@@ -28,6 +28,10 @@ Avant de couper, la garde écrit `arret-bloque.yml` : le plugin en cause (celui 
 
 SuperiorSkyblock2 écrit chaque dépôt automatique dans le journal de la banque de l'île (sans joueur : les ventes des coffres en mode île, plusieurs milliers par jour). À chaque démarrage, avant que SuperiorSkyblock2 n'ouvre sa base (SHEntretien est chargé avant lui), les dépôts automatiques plus vieux que `banque-iles.garder-heures` sont effacés, par lots, pendant au plus `banque-iles.secondes-max` secondes. Les dépôts et les retraits des joueurs ne sont jamais touchés. Chargé à chaud pendant que SuperiorSkyblock2 tourne, SHEntretien ne purge pas : la purge attend le démarrage suivant.
 
+## Copie locale des têtes
+
+HeadDatabase retélécharge toutes ses têtes à chaque démarrage, chez GitHub puis chez minecraft-heads.com. Les deux injoignables, il n'en a aucune et les icônes des menus manquent jusqu'au démarrage suivant. Il sait lire `plugins/HeadDatabase/local.database` quand GitHub ne répond pas, mais ne l'écrit jamais : SHEntretien le fait, `tetes.attendre-secondes` après chaque démarrage, d'après les têtes chargées. Une base à moitié chargée ne remplace jamais une copie complète. Quand GitHub répond, ce fichier ne sert pas.
+
 ## Alerte panne
 
 Quand une erreur **nouvelle** apparaît dans la console, le staff reçoit un seul message Discord. Rien n'est envoyé quand il n'y a rien de neuf : jamais de rapport régulier.
