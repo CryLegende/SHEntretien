@@ -26,7 +26,9 @@ final class Masque {
             new Regle("(command mismatch between server and client \\('/?[^\\s']+) .*(?='\\): got )", "$1 …"),
             // un paquet que le serveur recopie quand il échoue : la commande, le message, le panneau ou le champ de dialogue du joueur
             new Regle("\\b(Serverbound\\w+)\\[.*", "$1[…]"),
-            new Regle("(?<![\\w/])(/(?:login|l|log|register|reg|changepassword|changepass|cp|unregister|unreg|email|totp|2fa)) [^'\"\\n]+", "$1 …"),
+            // toute commande, où qu'elle soit dans la ligne : une liste de noms aurait toujours un alias de retard. Un chemin de fichier
+            // et une balise fermante n'en sont pas
+            new Regle("((?:(?<![\\w/<])/|(?<![\\w/:])//)\\p{L}[^\\s/'\"]*) (?!…).*", "$1 …"),
             // adresse : le protocole et l'hôte, sans identifiants, chemin ni paramètres
             new Regle("\\b([a-z][a-z0-9+.-]*(?::[a-z][a-z0-9+.-]*)*://)(?:[^\\s/@\"'<>]*@)?([^\\s/?#;\"'<>()]+)[/?#;][^\\s\"'<>)]*", "$1$2/…"),
             new Regle("\\b([a-z][a-z0-9+.-]*(?::[a-z][a-z0-9+.-]*)*://)[^\\s/@\"'<>]*@", "$1"),

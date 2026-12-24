@@ -79,6 +79,19 @@ class MasqueTest {
     }
 
     @Test
+    @DisplayName("toute commande, pas seulement celles d'une liste : un alias de plus ne laisse rien passer")
+    void touteCommande() {
+        for (String nom : List.of("/changepw", "/chpwd", "/login", "/authme:login", "/msg", "/défi", "/vip+", "//set")) {
+            masque("refus de " + nom + " …", "refus de " + nom + " azerty l'autre \"moitié\"");
+        }
+        masque("(/chpwd …", "(/chpwd ancien nouveau) : base injoignable");
+        for (String garde : List.of("/skyhand/serveurs/opale/plugins/SHGuide/config.yml (droits refusés)", "http://localhost injoignable", "lecture et/ou écriture ratée",
+                "la commande /spawn", "</gras> pas fermé", "24/12 à 6 h", "reste / total faux")) {
+            masque(garde, garde);
+        }
+    }
+
+    @Test
     @DisplayName("ce qu'un joueur a tapé, dans le paquet que le serveur recopie quand il échoue")
     void paquets() {
         masque("Failed to handle packet ServerboundChatCommandPacket[…]", "Failed to handle packet ServerboundChatCommandPacket[command=msg Bob un secret], suppressing error");
