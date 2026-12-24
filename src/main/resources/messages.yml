@@ -70,6 +70,8 @@ compat:
       - "&7Cette fonction marche encore, mais elle est"
       - "&7annoncée comme retirée d'une prochaine version."
   suite: "&8  … et &7{nombre} &8autre(s)."
+  # {erreur} = ce qui a arrêté la lecture
+  erreur: "&7&l« &c&lSH &8&l» &7La lecture s'est arrêtée &8• &c{erreur}&7, le détail est dans la console du serveur."
 
 # --- Fautes d'un fichier, montrées à qui recharge le plugin en jeu ---
 # {plugin} = le plugin rechargé, {ligne} = ce qu'il dit en console.

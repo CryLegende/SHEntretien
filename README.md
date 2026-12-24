@@ -37,7 +37,7 @@ Un appel qui n'existe plus dans une nouvelle version du jeu ne plante qu'au mome
 - **ce qui n'existe plus** : le plugin, ce qu'il appelle et l'endroit du code. Il faut une mise à jour de ce plugin ;
 - **ce qui disparaîtra bientôt** : les fonctions que l'API annonce comme retirées. Rien ne presse.
 
-Un appel que le plugin entoure déjà d'un `catch`, un lien vers un plugin absent et les anciens noms que le serveur remet lui-même à jour ne sont pas signalés. `compat.txt` retient ce qui a été lu : sans changement, rien n'est refait.
+Un appel que le plugin entoure déjà d'un `catch`, un lien vers un plugin absent et les anciens noms que le serveur remet lui-même à jour ne sont pas signalés. Un jar illisible est nommé et sauté, le reste est lu. `compat.txt` retient ce qui a été lu : sans changement, rien n'est refait.
 
 ## Fautes d'un fichier rechargé
 

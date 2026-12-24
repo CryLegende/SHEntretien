@@ -108,8 +108,9 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
                 if (java.nio.file.Files.exists(trace) && java.nio.file.Files.readString(trace).equals(empreinte)) {
                     return;
                 }
-                verifierCompat(null);
-                java.nio.file.Files.writeString(trace, empreinte);
+                if (verifierCompat(null)) {
+                    java.nio.file.Files.writeString(trace, empreinte);
+                }
             } catch (IOException e) {
                 getLogger().warning("compat.txt : " + e.getMessage());
             }
@@ -133,13 +134,17 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
         }
     }
 
-    /** À appeler hors des fils du jeu : lit le code de nos plugins (quelques secondes). */
-    private void verifierCompat(CommandSender destinataire) {
+    /**
+     * À appeler hors des fils du jeu : lit le code de nos plugins (quelques secondes).
+     *
+     * @return faux quand la lecture n'a pas eu lieu : elle reste à faire
+     */
+    private boolean verifierCompat(CommandSender destinataire) {
         if (!this.compatEnCours.compareAndSet(false, true)) {
             if (destinataire != null) {
                 envoyer(destinataire, "versions.en-cours", Map.of());
             }
-            return;
+            return false;
         }
         try {
             List<String> debuts = this.config.getStringList("compat.plugins");
@@ -149,11 +154,10 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
                 if (debuts.stream().noneMatch(plugin.getName()::startsWith)) {
                     continue;
                 }
-                String principale = plugin.getPluginMeta().getMainClass();
                 Path jar = Path.of(plugin.getClass().getProtectionDomain().getCodeSource().getLocation().toURI());
                 parNom.put(plugin.getName(), plugin);
                 cibles.add(new Compat.Cible(plugin.getName(), plugin.getPluginMeta().getVersion(), jar,
-                        principale.substring(0, principale.lastIndexOf('.') + 1).replace('.', '/')));
+                        Compat.paquetDe(plugin.getPluginMeta().getMainClass())));
             }
             ClassLoader serveur = getServer().getClass().getClassLoader();
             Compat.Rapport r = Compat.analyser(getServer().getMinecraftVersion(), cibles, jars(),
@@ -163,7 +167,8 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
                     },
                     (nom, chemin, octets) -> reecrire(parNom.get(nom), chemin, octets));
             getLogger().info("Compatibilité avec Minecraft " + r.jeu() + " : " + r.plugins() + " plugins lus en " + r.millis() + " ms, "
-                    + r.absents().size() + " appel(s) sans réponse, " + r.bientot().size() + " qui disparaîtra(ont) bientôt");
+                    + r.absents().size() + " appel(s) sans réponse, " + r.bientot().size() + " qui disparaîtra(ont) bientôt"
+                    + (r.illisibles().isEmpty() ? "" : ", jars illisibles : " + String.join(", ", r.illisibles())));
             int max = Math.max(1, this.config.getInt("compat.lignes-max", 15));
             r.absents().stream().limit(max).forEach(m -> getLogger().warning(m.plugin() + " " + m.version() + " appelle " + m.quoi() + ", qui n'existe plus en "
                     + r.jeu() + " (" + m.ou() + ") : cette partie du plugin plantera, il faut le mettre à jour"));
@@ -171,8 +176,13 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
             if (destinataire != null) {
                 envoyerCompat(destinataire, r, max);
             }
+            return true;
         } catch (IOException | java.net.URISyntaxException | RuntimeException | LinkageError e) {
             getLogger().log(java.util.logging.Level.WARNING, "Compatibilité : lecture impossible", e);
+            if (destinataire != null) {
+                envoyer(destinataire, "compat.erreur", Map.of(), Map.of("erreur", String.valueOf(e.getMessage())));
+            }
+            return false;
         } finally {
             this.compatEnCours.set(false);
         }

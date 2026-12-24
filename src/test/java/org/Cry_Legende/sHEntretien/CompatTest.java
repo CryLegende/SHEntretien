@@ -90,6 +90,24 @@ class CompatTest {
     }
 
     @Test
+    void unFinallyOuUnSynchronizedNeProtegeRien() throws IOException {
+        // « finally » et « synchronized » : l'erreur est attrapée, puis relancée telle quelle
+        Compat.Rapport r = analyser(jeu(b -> b.trying(essai -> essai.getstatic(PARTICULE, "ITEM_SNOWBALL", PARTICULE).pop(),
+                prise -> prise.catchingAll(suite -> suite.astore(1).aload(1).athrow()))), Map.of());
+        assertEquals(List.of("Particle.ITEM_SNOWBALL"), r.absents().stream().map(Compat.Manque::quoi).toList());
+    }
+
+    @Test
+    void uneRessourceFermeeToutSeuleNeProtegeRien() throws IOException {
+        // « try (ressource) » : l'erreur est attrapée pour fermer la ressource, puis relancée
+        ClassDesc erreur = ClassDesc.of("java.lang.Throwable");
+        Compat.Rapport r = analyser(jeu(b -> b.trying(essai -> essai.getstatic(PARTICULE, "ITEM_SNOWBALL", PARTICULE).pop(),
+                prise -> prise.catching(erreur, suite -> suite.astore(1).aload(1).aload(1)
+                        .invokevirtual(erreur, "addSuppressed", MethodTypeDesc.of(ConstantDescs.CD_void, erreur)).aload(1).athrow()))), Map.of());
+        assertEquals(List.of("Particle.ITEM_SNOWBALL"), r.absents().stream().map(Compat.Manque::quoi).toList());
+    }
+
+    @Test
     void laVieilleCopieDUneBibliothequeDansUnAutrePluginNeComptePas() throws IOException {
         byte[] vieille = ClassFile.of().build(PARTICULE, c -> c.withField("ITEM_SNOWBALL", PARTICULE, ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC));
         assertEquals(List.of(), analyser(jeu(b -> b.getstatic(PARTICULE, "NEIGE", PARTICULE).pop()), Map.of("org/bukkit/Particle", vieille)).absents());
@@ -109,6 +127,38 @@ class CompatTest {
         List<Compat.Manque> m = analyser(jeu(b -> b.invokestatic(VOISIN, "lire", RIEN).invokestatic(VOISIN, "ecrire", RIEN)), Map.of("org/Cry_Legende/sHVoisin/Api", voisin)).absents();
         assertEquals(1, m.size(), m.toString());
         assertEquals("Api.ecrire()", m.getFirst().quoi());
+    }
+
+    @Test
+    void unJarIllisibleNEmpechePasDeLireLesAutres() throws IOException {
+        Path casse = dossier.resolve("Casse.jar");
+        Files.writeString(casse, "pas un jar");
+        Path notre = jar("SHEssai.jar", Map.of("org/Cry_Legende/sHEssai/Jeu", jeu(b -> b.getstatic(PARTICULE, "ITEM_SNOWBALL", PARTICULE).pop())));
+        Compat.Rapport r = Compat.analyser("26.5", List.of(new Compat.Cible("SHEssai", "1.0", notre, "org/Cry_Legende/sHEssai/")), List.of(casse, notre), chemin -> {
+            byte[] o = JEU.get(chemin.replace(".class", ""));
+            return o == null ? ClassLoader.getSystemResourceAsStream(chemin) : new ByteArrayInputStream(o);
+        }, (plugin, chemin, octets) -> octets);
+        assertEquals(1, r.absents().size());
+        assertEquals(List.of("Casse.jar"), r.illisibles());
+    }
+
+    @Test
+    void unThrowQuiNeRelanceQueParfoisProtegeQuandMeme() throws IOException {
+        ClassDesc erreur = ClassDesc.of("java.lang.LinkageError");
+        Compat.Rapport r = analyser(jeu(b -> b.trying(essai -> essai.getstatic(PARTICULE, "ITEM_SNOWBALL", PARTICULE).pop(),
+                prise -> prise.catching(erreur, suite -> {
+                    java.lang.classfile.Label ailleurs = suite.newLabel();
+                    suite.astore(1).aload(0).ifnonnull(ailleurs).aload(1).athrow().labelBinding(ailleurs);
+                }))), Map.of());
+        assertEquals(List.of(), r.absents());
+    }
+
+    @Test
+    void toutesLesClassesDuPluginSontLues() {
+        assertEquals("org/Cry_Legende/sHCron/", Compat.paquetDe("org.Cry_Legende.sHCron.bukkit.SHCronBukkit"));
+        assertEquals("org/Cry_Legende/sHMenu/", Compat.paquetDe("org.Cry_Legende.sHMenu.SHMenu"));
+        assertEquals("fr/truc/", Compat.paquetDe("fr.truc.Truc"));
+        assertEquals("", Compat.paquetDe("Truc"));
     }
 
     @Test

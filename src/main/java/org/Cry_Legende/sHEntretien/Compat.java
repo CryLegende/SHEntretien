@@ -10,15 +10,21 @@ import java.lang.classfile.Attributes;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
 import java.lang.classfile.CodeElement;
+import java.lang.classfile.CodeModel;
 import java.lang.classfile.FieldModel;
 import java.lang.classfile.Label;
 import java.lang.classfile.MethodModel;
+import java.lang.classfile.instruction.BranchInstruction;
 import java.lang.classfile.instruction.ConstantInstruction;
 import java.lang.classfile.instruction.ExceptionCatch;
 import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeDynamicInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.LabelTarget;
+import java.lang.classfile.instruction.LoadInstruction;
+import java.lang.classfile.instruction.ReturnInstruction;
+import java.lang.classfile.instruction.StoreInstruction;
+import java.lang.classfile.instruction.ThrowInstruction;
 import java.lang.constant.DirectMethodHandleDesc;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -29,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -50,7 +57,8 @@ final class Compat {
     record Manque(String plugin, String version, String quoi, String ou) {
     }
 
-    record Rapport(String jeu, int plugins, int appels, List<Manque> absents, List<Manque> bientot, long millis) {
+    /** @param illisibles les jars qui ne s'ouvrent pas : le reste est lu quand même */
+    record Rapport(String jeu, int plugins, int appels, List<Manque> absents, List<Manque> bientot, List<String> illisibles, long millis) {
     }
 
     /** Les octets d'une classe du serveur ou du JDK, null si elle n'existe pas. */
@@ -72,7 +80,8 @@ final class Compat {
             "java/lang/NoSuchMethodError", "java/lang/NoSuchFieldError", "java/lang/NoClassDefFoundError");
     /** Méthodes que le serveur ajoute lui-même aux classes d'un plugin pour remettre à jour un ancien nom. */
     private static final String AJOUTEE_PAR_LE_SERVEUR = "BUKKIT_CUSTOM_METHOD_";
-    private static final Pattern EMBARQUE = Pattern.compile("/(libs?|shaded|commandapi)/|NMS_|_R\\d");
+    /** Bibliothèques embarquées, code propre à une vieille version, et moitié d'un plugin faite pour le proxy. */
+    private static final Pattern EMBARQUE = Pattern.compile("/(libs?|shaded|commandapi|velocity)/|NMS_|_R\\d");
 
     private static final class Classe {
         String parente;
@@ -105,19 +114,29 @@ final class Compat {
         long debut = System.nanoTime();
         Compat c = new Compat(serveur, reecriture);
         Map<String, Manque> absents = new TreeMap<>(), bientot = new TreeMap<>();
+        Set<String> illisibles = new TreeSet<>();
         try {
             for (Path jar : tous) {
-                c.ranger(jar);
+                try {
+                    c.ranger(jar);
+                } catch (IOException e) {
+                    illisibles.add(jar.getFileName().toString());
+                }
             }
             for (Cible cible : cibles) {
-                c.examiner(cible, absents, bientot);
+                try {
+                    c.examiner(cible, absents, bientot);
+                } catch (IOException e) {
+                    illisibles.add(cible.jar().getFileName().toString());
+                }
             }
         } finally {
             for (ZipFile z : c.ouverts.values()) {
                 z.close();
             }
         }
-        return new Rapport(jeu, cibles.size(), c.appels, List.copyOf(absents.values()), List.copyOf(bientot.values()), (System.nanoTime() - debut) / 1_000_000L);
+        return new Rapport(jeu, cibles.size(), c.appels, List.copyOf(absents.values()), List.copyOf(bientot.values()),
+                List.copyOf(illisibles), (System.nanoTime() - debut) / 1_000_000L);
     }
 
     private ZipFile ouvrir(Path jar) throws IOException {
@@ -134,6 +153,12 @@ final class Compat {
             chezLesPlugins.putIfAbsent(n.substring(0, n.length() - 6), jar);
             paquetsPresents.add(debutDePaquet(n));
         });
+    }
+
+    /** Le début du nom de toutes les classes d'un plugin, d'après sa classe principale : {@code org/Cry_Legende/sHMenu/}. */
+    static String paquetDe(String principale) {
+        String nom = principale.replace('.', '/');
+        return nom.indexOf('/') < 0 ? "" : debutDePaquet(nom) + "/";
     }
 
     /** Les trois premiers mots d'un nom de classe : assez pour reconnaître un plugin. */
@@ -176,8 +201,7 @@ final class Compat {
                     continue;
                 }
                 Set<Label> passees = new HashSet<>();
-                List<ExceptionCatch> gardes = m.code().get().exceptionHandlers().stream()
-                        .filter(g -> g.catchType().isEmpty() || PROTEGE.contains(g.catchType().get().asInternalName())).toList();
+                List<ExceptionCatch> gardes = gardes(m.code().get());
                 for (CodeElement ce : m.code().get()) {
                     if (ce instanceof LabelTarget l) {
                         passees.add(l.label());
@@ -208,6 +232,56 @@ final class Compat {
                 }
             }
         }
+    }
+
+    /**
+     * Les « catch » qui protègent vraiment d'un appel disparu. « finally », « synchronized » et « try (ressource) » attrapent aussi
+     * l'erreur, mais pour la relancer telle quelle : l'appel plante quand même.
+     */
+    private static List<ExceptionCatch> gardes(CodeModel code) {
+        List<ExceptionCatch> nommes = code.exceptionHandlers().stream()
+                .filter(g -> g.catchType().isPresent() && PROTEGE.contains(g.catchType().get().asInternalName())).toList();
+        if (nommes.isEmpty()) {
+            return nommes;
+        }
+        Set<Label> relancent = new HashSet<>(), passees = new HashSet<>(), sauts = new HashSet<>();
+        Map<Label, Integer> ouverts = new HashMap<>(); // le « catch » en cours de lecture, et la variable où il a rangé l'erreur
+        int chargee = -1;
+        for (CodeElement e : code) {
+            switch (e) {
+                case LabelTarget l -> {
+                    passees.add(l.label());
+                    sauts.remove(l.label());
+                    if (nommes.stream().anyMatch(g -> g.handler().equals(l.label()))) {
+                        ouverts.put(l.label(), -1);
+                    }
+                    continue;
+                }
+                case StoreInstruction s -> ouverts.replaceAll((label, place) -> place < 0 ? s.slot() : place);
+                case BranchInstruction b when !ouverts.isEmpty() && !passees.contains(b.target()) -> sauts.add(b.target());
+                case ThrowInstruction t -> {
+                    // un saut par-dessus ce « throw » : l'erreur n'est relancée que dans certains cas
+                    int variable = sauts.isEmpty() ? chargee : -1;
+                    ouverts.forEach((label, place) -> {
+                        if (place >= 0 && place == variable) {
+                            relancent.add(label);
+                        }
+                    });
+                    ouverts.clear();
+                    sauts.clear();
+                }
+                case ReturnInstruction r -> {
+                    ouverts.clear();
+                    sauts.clear();
+                }
+                default -> {
+                }
+            }
+            if (e instanceof java.lang.classfile.Instruction) {
+                chargee = e instanceof LoadInstruction l ? l.slot() : -1;
+            }
+        }
+        return nommes.stream().filter(g -> !relancent.contains(g.handler())).toList();
     }
 
     private void voir(Cible cible, String proprietaire, String membre, String ou, Map<String, Manque> absents, Map<String, Manque> bientot) throws IOException {
