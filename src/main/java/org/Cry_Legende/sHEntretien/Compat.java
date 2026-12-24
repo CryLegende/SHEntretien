@@ -260,14 +260,14 @@ final class Compat {
         if (lues.containsKey(nom)) {
             return lues.get(nom);
         }
-        byte[] octets = null;
-        Path jar = chezLesPlugins.get(nom);
+        // le serveur d'abord, comme au chargement : un plugin peut embarquer une vieille copie d'une bibliothèque du jeu
+        byte[] octets;
+        try (InputStream in = serveur.ouvrir(nom + ".class")) {
+            octets = in == null ? null : in.readAllBytes();
+        }
+        Path jar = octets == null ? chezLesPlugins.get(nom) : null;
         if (jar != null) {
             octets = octets(ouvrir(jar), nom + ".class");
-        } else {
-            try (InputStream in = serveur.ouvrir(nom + ".class")) {
-                octets = in == null ? null : in.readAllBytes();
-            }
         }
         Classe c = octets == null ? null : lire(octets);
         lues.put(nom, c);

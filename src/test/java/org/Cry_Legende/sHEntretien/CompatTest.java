@@ -90,6 +90,12 @@ class CompatTest {
     }
 
     @Test
+    void laVieilleCopieDUneBibliothequeDansUnAutrePluginNeComptePas() throws IOException {
+        byte[] vieille = ClassFile.of().build(PARTICULE, c -> c.withField("ITEM_SNOWBALL", PARTICULE, ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC));
+        assertEquals(List.of(), analyser(jeu(b -> b.getstatic(PARTICULE, "NEIGE", PARTICULE).pop()), Map.of("org/bukkit/Particle", vieille)).absents());
+    }
+
+    @Test
     void uneMethodeAnnonceeCommeRetireeEstAPrevoir() throws IOException {
         Compat.Rapport r = analyser(jeu(b -> b.aload(0).invokeinterface(MONDE, "vieux", RIEN)), Map.of());
         assertEquals(List.of(), r.absents());
