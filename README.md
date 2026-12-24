@@ -28,6 +28,19 @@ Avant de couper, la garde écrit `arret-bloque.yml` : le plugin en cause (celui 
 
 SuperiorSkyblock2 écrit chaque dépôt automatique dans le journal de la banque de l'île (sans joueur : les ventes des coffres en mode île, plusieurs milliers par jour). À chaque démarrage, avant que SuperiorSkyblock2 n'ouvre sa base (SHEntretien est chargé avant lui), les dépôts automatiques plus vieux que `banque-iles.garder-heures` sont effacés, par lots, pendant au plus `banque-iles.secondes-max` secondes. Les dépôts et les retraits des joueurs ne sont jamais touchés. Chargé à chaud pendant que SuperiorSkyblock2 tourne, SHEntretien ne purge pas : la purge attend le démarrage suivant.
 
+## Compatibilité avec la version du jeu
+
+Un appel qui n'existe plus dans une nouvelle version du jeu ne plante qu'au moment où il est fait, parfois des semaines après la mise à jour. Après un changement de version du serveur ou d'un plugin, le plugin lit le code compilé des plugins de `compat.plugins` et cherche chaque appel dans les classes du serveur et des autres plugins. Rien n'est chargé ni lancé, la lecture se fait hors des fils du jeu (environ deux secondes pour cent plugins). La console donne :
+
+- **ce qui n'existe plus** : le plugin, ce qu'il appelle et l'endroit du code. Il faut une mise à jour de ce plugin ;
+- **ce qui disparaîtra bientôt** : les fonctions que l'API annonce comme retirées. Rien ne presse.
+
+Un appel que le plugin entoure déjà d'un `catch`, un lien vers un plugin absent et les anciens noms que le serveur remet lui-même à jour ne sont pas signalés. `compat.txt` retient ce qui a été lu : sans changement, rien n'est refait.
+
+## Fautes d'un fichier rechargé
+
+Quand un membre du staff recharge un plugin en jeu, les avertissements que ce plugin écrit en console pendant le rechargement (option mal écrite, valeur du mauvais genre, nom inconnu) lui sont montrés dans le chat. Permission `shentretien.admin.reglages`.
+
 ## Alerte panne
 
 Quand une erreur **nouvelle** apparaît dans la console, le staff reçoit un seul message Discord. Rien n'est envoyé quand il n'y a rien de neuf : jamais de rapport régulier.
@@ -53,6 +66,7 @@ Coût mesuré : rien sur une ligne INFO, 0,05 µs par erreur sur le fil qui l'é
 |---|---|---|---|
 | `/shentretien statut` | — | Ce que la purge a fait au démarrage, l'état de la garde d'arrêt, des versions et de l'alerte panne. | `shentretien.admin.statut` |
 | `/shentretien versions [version]` | — | Lit les jars et dit quels plugins demandent une mise à jour, pour la version du serveur ou celle demandée. | `shentretien.admin.versions` |
+| `/shentretien compat` | — | Refait le contrôle de compatibilité : ce que nos plugins appellent et qui n'existe plus dans cette version du jeu. | `shentretien.admin.compat` |
 | `/shentretien pannes` | — | Les dernières erreurs de la console, avec leur numéro (détail au survol et au clic). | `shentretien.admin.pannes` |
 | `/shentretien pannes voir <n>` | — | Le détail d'une erreur : première ligne, pile, nombre de fois, dates. | `shentretien.admin.pannes` |
 | `/shentretien pannes ignorer <n>` | — | Ne plus jamais signaler cette erreur ; la même commande la surveille de nouveau. | `shentretien.admin.pannes.ignorer` |
@@ -68,6 +82,8 @@ Coût mesuré : rien sur une ligne INFO, 0,05 µs par erreur sur le fil qui l'é
 | `shentretien.admin` | Toute l'administration (parent des permissions suivantes). | `op` |
 | `shentretien.admin.statut` | `/shentretien statut`. | `op` |
 | `shentretien.admin.versions` | `/shentretien versions`. | `op` |
+| `shentretien.admin.compat` | `/shentretien compat`. | `op` |
+| `shentretien.admin.reglages` | Lire dans le chat les fautes d'un fichier qu'on vient de recharger. | `op` |
 | `shentretien.admin.pannes` | `/shentretien pannes` et `pannes voir`. | `op` |
 | `shentretien.admin.pannes.ignorer` | `/shentretien pannes ignorer`. | `op` |
 | `shentretien.admin.pannes.test` | `/shentretien pannes test`. | `op` |
@@ -81,6 +97,7 @@ Fichiers par défaut, avec des valeurs d'exemple. Cliquez sur un fichier pour l'
 plugins/SHEntretien/
 ├── <a href="src/main/resources/config.yml">config.yml</a>     garde d'arrêt, purge du journal de la banque des îles, versions, alerte panne
 ├── <a href="src/main/resources/messages.yml">messages.yml</a>   textes de /shentretien et des messages Discord de l'alerte panne
+├── compat.txt     versions déjà contrôlées, écrit par le plugin (le supprimer refait le contrôle au démarrage)
 └── pannes.yml     les erreurs déjà vues, écrit par le plugin (le supprimer fait recommencer l'apprentissage)
 </pre>
 
