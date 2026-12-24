@@ -11,11 +11,14 @@ import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
 import java.lang.classfile.CodeElement;
 import java.lang.classfile.FieldModel;
+import java.lang.classfile.Label;
 import java.lang.classfile.MethodModel;
 import java.lang.classfile.instruction.ConstantInstruction;
+import java.lang.classfile.instruction.ExceptionCatch;
 import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeDynamicInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
+import java.lang.classfile.instruction.LabelTarget;
 import java.lang.constant.DirectMethodHandleDesc;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -64,6 +67,11 @@ final class Compat {
 
     private static final Pattern DU_JEU = Pattern.compile("^(org/bukkit|io/papermc|com/destroystokyo|org/spigotmc|net/minecraft|com/mojang|net/kyori|net/md_5)/");
     private static final Pattern NOM_DU_JEU = Pattern.compile("(net\\.minecraft|org\\.bukkit\\.craftbukkit)\\.[\\w.$]*[A-Z][\\w$]*");
+    /** Ce qu'un « catch » doit nommer pour couvrir une classe, une méthode ou un champ disparus. */
+    private static final Set<String> PROTEGE = Set.of("java/lang/Throwable", "java/lang/Error", "java/lang/LinkageError", "java/lang/IncompatibleClassChangeError",
+            "java/lang/NoSuchMethodError", "java/lang/NoSuchFieldError", "java/lang/NoClassDefFoundError");
+    /** Méthodes que le serveur ajoute lui-même aux classes d'un plugin pour remettre à jour un ancien nom. */
+    private static final String AJOUTEE_PAR_LE_SERVEUR = "BUKKIT_CUSTOM_METHOD_";
     private static final Pattern EMBARQUE = Pattern.compile("/(libs?|shaded|commandapi)/|NMS_|_R\\d");
 
     private static final class Classe {
@@ -167,7 +175,17 @@ final class Compat {
                 if (m.code().isEmpty()) {
                     continue;
                 }
+                Set<Label> passees = new HashSet<>();
+                List<ExceptionCatch> gardes = m.code().get().exceptionHandlers().stream()
+                        .filter(g -> g.catchType().isEmpty() || PROTEGE.contains(g.catchType().get().asInternalName())).toList();
                 for (CodeElement ce : m.code().get()) {
+                    if (ce instanceof LabelTarget l) {
+                        passees.add(l.label());
+                    }
+                    // le plugin a prévu que l'appel puisse manquer : il l'entoure d'un « catch »
+                    if (gardes.stream().anyMatch(g -> passees.contains(g.tryStart()) && !passees.contains(g.tryEnd()))) {
+                        continue;
+                    }
                     switch (ce) {
                         case InvokeInstruction i -> voir(cible, i.owner().asInternalName(), i.name().stringValue() + i.type().stringValue(), ou, absents, bientot);
                         case FieldInstruction f -> voir(cible, f.owner().asInternalName(), f.name().stringValue() + ":" + f.type().stringValue(), ou, absents, bientot);
@@ -193,7 +211,7 @@ final class Compat {
     }
 
     private void voir(Cible cible, String proprietaire, String membre, String ou, Map<String, Manque> absents, Map<String, Manque> bientot) throws IOException {
-        if (proprietaire.startsWith("[") || proprietaire.startsWith("java/lang/invoke/")) {
+        if (proprietaire.startsWith("[") || proprietaire.startsWith("java/lang/invoke/") || membre.startsWith(AJOUTEE_PAR_LE_SERVEUR)) {
             return;
         }
         appels++;

@@ -82,6 +82,14 @@ class CompatTest {
     }
 
     @Test
+    void unAppelQueLePluginProtegeDejaNEstPasUnDefaut() throws IOException {
+        Compat.Rapport r = analyser(jeu(b -> b.trying(essai -> essai.getstatic(PARTICULE, "ITEM_SNOWBALL", PARTICULE).pop(),
+                prise -> prise.catching(ClassDesc.of("java.lang.NoSuchFieldError"), suite -> suite.pop()))
+                .getstatic(PARTICULE, "ITEM_SLIME", PARTICULE).pop()), Map.of());
+        assertEquals(List.of("Particle.ITEM_SLIME"), r.absents().stream().map(Compat.Manque::quoi).toList());
+    }
+
+    @Test
     void uneMethodeAnnonceeCommeRetireeEstAPrevoir() throws IOException {
         Compat.Rapport r = analyser(jeu(b -> b.aload(0).invokeinterface(MONDE, "vieux", RIEN)), Map.of());
         assertEquals(List.of(), r.absents());
