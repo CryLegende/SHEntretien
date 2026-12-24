@@ -55,6 +55,11 @@ record ReglagesPannes(boolean active, List<String> nosPlugins, long apprentissag
         return Math.max(0, c.getLong(cle, defaut)) * unite.toMillis();
     }
 
+    /** Vrai pour le journal d'un de nos plugins (pannes.nos-plugins). */
+    boolean deNous(String journal) {
+        return nosPlugins.stream().anyMatch(journal::startsWith);
+    }
+
     /** Vrai si un motif de pannes.ignores reconnaît cette ligne. */
     boolean ignore(LigneConsole l) {
         if (ignores.isEmpty()) {

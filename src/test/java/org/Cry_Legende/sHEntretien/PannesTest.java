@@ -37,7 +37,7 @@ class PannesTest {
 
     private static LecteurPannes.Lecture avecVersion(String version) {
         return new LecteurPannes.Lecture("cle", null, new LecteurPannes.Origine("SHGuide", version),
-                erreur("SHGuide", "Erreur", null), null, List.of());
+                erreur("SHGuide", "Erreur", null), null, List.of(), true);
     }
 
     private static Pannes.Avis dire(Pannes p, long quand) {
@@ -123,7 +123,7 @@ class PannesTest {
     }
 
     private final Set<String> joueurs = new HashSet<>();
-    private final LecteurPannes lecteur = new LecteurPannes(joueurs::contains);
+    private final LecteurPannes lecteur = new LecteurPannes(joueurs::contains, journal -> journal.startsWith("SH"));
 
     private static YamlConfiguration jar(String nom) {
         return YamlConfiguration.loadConfiguration(new InputStreamReader(PannesTest.class.getResourceAsStream("/" + nom), StandardCharsets.UTF_8));

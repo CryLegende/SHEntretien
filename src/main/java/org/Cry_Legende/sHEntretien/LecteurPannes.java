@@ -36,14 +36,15 @@ final class LecteurPannes {
      * @param autreCle la même sans remplacer les pseudos, null si le message n'en a pas : un joueur qui porte le nom d'un mot
      *                 courant ne fait pas passer une panne connue pour nouvelle
      * @param cadres   premières lignes de pile du plugin, ou du serveur s'il n'y en a aucune
+     * @param deNous   vrai quand la ligne est écrite par un de nos plugins (voir {@link Masque#masquer(String, boolean)})
      */
-    record Lecture(String cle, String autreCle, Origine origine, LigneConsole ligne, Throwable erreur, List<StackTraceElement> cadres) {
+    record Lecture(String cle, String autreCle, Origine origine, LigneConsole ligne, Throwable erreur, List<StackTraceElement> cadres, boolean deNous) {
 
         /** Première ligne du message puis l'exception d'origine, sans rien de secret, sur 200 caractères au plus. */
         String texte() {
-            String texte = propre(ligne.message());
+            String texte = propre(ligne.message(), deNous);
             if (erreur != null) {
-                texte += " · " + exception() + (erreur.getMessage() == null ? "" : ": " + propre(erreur.getMessage()));
+                texte += " · " + exception() + (erreur.getMessage() == null ? "" : ": " + propre(erreur.getMessage(), false));
             }
             return couper(texte, 200);
         }
@@ -90,6 +91,7 @@ final class LecteurPannes {
     }
 
     private final Predicate<String> pseudo;
+    private final Predicate<String> notreJournal;
     private final Map<String, Cles> messages = new LinkedHashMap<>(64, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, Cles> plusAncien) {
@@ -97,13 +99,18 @@ final class LecteurPannes {
         }
     };
 
-    /** @param pseudo vrai pour le pseudo d'un joueur connecté, ou parti depuis peu */
-    LecteurPannes(Predicate<String> pseudo) {
+    /**
+     * @param pseudo       vrai pour le pseudo d'un joueur connecté, ou parti depuis peu
+     * @param notreJournal vrai pour le nom de journal d'un de nos plugins
+     */
+    LecteurPannes(Predicate<String> pseudo, Predicate<String> notreJournal) {
         this.pseudo = pseudo;
+        this.notreJournal = notreJournal;
     }
 
     /** @return null pour une ligne qui ne dit rien par elle-même : un trait, ou la suite d'une autre (ligne de pile) */
     Lecture lire(LigneConsole l, Plugins plugins) {
+        boolean deNous = notreJournal.test(l.journal());
         if (l.erreur() == null) {
             String premiere = l.premiereLigne();
             if (SUITE.matcher(premiere).lookingAt() || premiere.codePoints().noneMatch(Character::isLetter)) {
@@ -111,7 +118,7 @@ final class LecteurPannes {
             }
             Origine origine = origine(l.journal(), plugins);
             Cles cles = parMessage(origine.plugin(), l, "");
-            return new Lecture(cles.cle(), cles.autre(), origine, l, null, List.of());
+            return new Lecture(cles.cle(), cles.autre(), origine, l, null, List.of(), deNous);
         }
         List<Throwable> causes = causes(l.erreur());
         Throwable racine = causes.getLast();
@@ -120,19 +127,19 @@ final class LecteurPannes {
             if (!cadres.isEmpty()) {
                 Origine origine = parChargeur(cadres.getFirst(), plugins);
                 return new Lecture(empreinte(origine.plugin() + "\n" + racine.getClass().getName() + signature(cadres)), null,
-                        origine, l, racine, cadres);
+                        origine, l, racine, cadres, deNous);
             }
         }
         // aucun plugin dans la pile : le message départage (« Could not load 'A.jar' », « Could not load 'B.jar' »)
         List<StackTraceElement> serveur = List.of(racine.getStackTrace()).stream().limit(CADRES_GARDES).toList();
         Origine origine = origine(l.journal(), plugins);
         Cles cles = parMessage(origine.plugin(), l, "\n" + racine.getClass().getName() + signature(serveur));
-        return new Lecture(cles.cle(), cles.autre(), origine, l, racine, serveur);
+        return new Lecture(cles.cle(), cles.autre(), origine, l, racine, serveur, deNous);
     }
 
     private Cles parMessage(String plugin, LigneConsole l, String suite) {
         return messages.computeIfAbsent(plugin + "\n" + l.message() + suite, k -> {
-            String propre = propre(l.message());
+            String propre = propre(l.message(), notreJournal.test(l.journal()));
             String sansPseudos = remplacerPseudos(propre);
             return new Cles(empreinte(plugin + "\n" + normaliser(sansPseudos) + suite),
                     sansPseudos.equals(propre) ? null : empreinte(plugin + "\n" + normaliser(propre) + suite));
@@ -140,8 +147,8 @@ final class LecteurPannes {
     }
 
     /** Première ligne d'un texte, sans rien de secret. */
-    private static String propre(String texte) {
-        return Masque.masquer(couper(Masque.lisible(LigneConsole.premiereLigne(texte)).strip(), 1000));
+    private static String propre(String texte, boolean deNous) {
+        return Masque.masquer(couper(Masque.lisible(LigneConsole.premiereLigne(texte)).strip(), 1000), deNous);
     }
 
     private String remplacerPseudos(String texte) {

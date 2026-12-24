@@ -17,6 +17,15 @@ final class Masque {
     static final String UUID = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
     private static final String HEX = "[0-9a-f]{1,4}";
 
+    /**
+     * Toute commande, où qu'elle soit dans la ligne : une liste de noms aurait toujours un alias de retard. Un chemin de fichier et une
+     * balise fermante n'en sont pas.
+     */
+    private static final Regle COMMANDE = new Regle("((?:(?<![\\w/<])/|(?<![\\w/:])//)\\p{L}[^\\s/'\"]*) (?!…).*", "$1 …");
+    /** Celles où l'on tape un mot de passe. */
+    private static final Regle MOT_DE_PASSE = new Regle("(?<![\\w/])(/(?:[\\w-]+:)?(?:login|l|log|register|reg|changepassword|changepass|changepw|chpwd|cp|"
+            + "unregister|unreg|email|totp|2fa)) (?!…).*", "$1 …");
+
     /** Dans l'ordre : une adresse perd son chemin avant qu'on cherche les jetons, un nom d'hôte en chiffres devient ensuite « <ip> ». */
     private static final Regle[] REGLES = {
             // « Unhandled exception executing 'login motdepasse' in … » : seul le nom de la commande reste
@@ -26,9 +35,7 @@ final class Masque {
             new Regle("(command mismatch between server and client \\('/?[^\\s']+) .*(?='\\): got )", "$1 …"),
             // un paquet que le serveur recopie quand il échoue : la commande, le message, le panneau ou le champ de dialogue du joueur
             new Regle("\\b(Serverbound\\w+)\\[.*", "$1[…]"),
-            // toute commande, où qu'elle soit dans la ligne : une liste de noms aurait toujours un alias de retard. Un chemin de fichier
-            // et une balise fermante n'en sont pas
-            new Regle("((?:(?<![\\w/<])/|(?<![\\w/:])//)\\p{L}[^\\s/'\"]*) (?!…).*", "$1 …"),
+            COMMANDE,
             // adresse : le protocole et l'hôte, sans identifiants, chemin ni paramètres
             new Regle("\\b([a-z][a-z0-9+.-]*(?::[a-z][a-z0-9+.-]*)*://)(?:[^\\s/@\"'<>]*@)?([^\\s/?#;\"'<>()]+)[/?#;][^\\s\"'<>)]*", "$1$2/…"),
             new Regle("\\b([a-z][a-z0-9+.-]*(?::[a-z][a-z0-9+.-]*)*://)[^\\s/@\"'<>]*@", "$1"),
@@ -65,9 +72,19 @@ final class Masque {
         return texte;
     }
 
+    /** Un texte du serveur, d'une exception ou d'un plugin d'ailleurs : il peut recopier n'importe quelle commande d'un joueur. */
     static String masquer(String texte) {
+        return masquer(texte, false);
+    }
+
+    /**
+     * @param deNous une phrase d'un de nos plugins : ce qu'elle dit après une commande est la raison ou la marche à suivre
+     *               (« puis /shtab reload) : config.yml, ligne 12… »), pas ce qu'un joueur a tapé. Les mots de passe restent retirés
+     */
+    static String masquer(String texte, boolean deNous) {
         String propre = texte;
-        for (Regle regle : REGLES) {
+        for (Regle suivante : REGLES) {
+            Regle regle = deNous && suivante == COMMANDE ? MOT_DE_PASSE : suivante;
             propre = regle.motif().matcher(propre).replaceAll(regle.par());
         }
         return propre;

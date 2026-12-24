@@ -48,7 +48,7 @@ final class AlertePannes implements Listener {
     private final BlockingQueue<LigneConsole> file = new ArrayBlockingQueue<>(FILE_MAX);
     /** Joueurs connectés (Long.MAX_VALUE), ou partis depuis peu (fin de leur sursis). */
     private final Map<String, Long> pseudos = new ConcurrentHashMap<>();
-    private final LecteurPannes lecteur = new LecteurPannes(pseudos::containsKey);
+    private final LecteurPannes lecteur = new LecteurPannes(pseudos::containsKey, journal -> this.reglages.deNous(journal));
     private final Pannes pannes;
     private final EcouteConsole ecoute;
     private final Thread fil;

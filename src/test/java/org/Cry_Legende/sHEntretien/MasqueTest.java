@@ -92,6 +92,23 @@ class MasqueTest {
     }
 
     @Test
+    @DisplayName("une phrase de nos plugins garde la raison qu'elle donne après une commande, jamais un mot de passe")
+    void phraseDeNosPlugins() {
+        LecteurPannes lecteur = new LecteurPannes(Set.of()::contains, journal -> journal.startsWith("SH"));
+        LecteurPannes.Plugins aucun = new LecteurPannes.Plugins(Map.of(), Map.of(), "26.4");
+        for (String phrase : List.of("menus.yml illisible, rien n'est affiché tant qu'il n'est pas corrigé (puis /shtab reload) : ligne 12 : un guillemet ouvert et jamais refermé",
+                "/money est pris par un autre plugin : le menu s'ouvre seulement avec /shmoney:money.",
+                "Niveau non écrit en base, à reposer : /shameliorations niveau Bob fours 4")) {
+            assertEquals(phrase, lecteur.lire(new LigneConsole("x", "ERROR", "SHTab", phrase, null), aucun).texte());
+            assertFalse(lecteur.lire(new LigneConsole("x", "ERROR", "AutrePlugin", phrase, null), aucun).texte().contains(phrase));
+        }
+        for (String nom : List.of("/login", "/changepw", "/chpwd", "/authme:login")) {
+            assertEquals("refus de " + nom + " …", lecteur.lire(new LigneConsole("x", "ERROR", "SHUnregisterMe", "refus de " + nom + " azerty", null), aucun).texte());
+        }
+        assertFalse(lecteur.lire(new LigneConsole("x", "ERROR", "SHGuide", "Échec", new IllegalStateException("/msg Bob un secret")), aucun).texte().contains("secret"));
+    }
+
+    @Test
     @DisplayName("ce qu'un joueur a tapé, dans le paquet que le serveur recopie quand il échoue")
     void paquets() {
         masque("Failed to handle packet ServerboundChatCommandPacket[…]", "Failed to handle packet ServerboundChatCommandPacket[command=msg Bob un secret], suppressing error");
@@ -104,7 +121,7 @@ class MasqueTest {
     @Test
     @DisplayName("le message Discord d'une panne qui contient tout cela n'en montre rien")
     void dansLeMessage() {
-        LecteurPannes lecteur = new LecteurPannes(Set.of()::contains);
+        LecteurPannes lecteur = new LecteurPannes(Set.of()::contains, journal -> journal.startsWith("SH"));
         LecteurPannes.Lecture l = lecteur.lire(new LigneConsole("x", "ERROR", "SHMoney", "Unhandled exception executing 'login Secret1' in SHMoney",
                 new IllegalStateException("jdbc:mysql://root:Secret2@10.0.0.5:3306/base?password=Secret3 token=Secret4 depuis 82.64.10.2")),
                 new LecteurPannes.Plugins(Map.of(), Map.of(), "26.4"));
