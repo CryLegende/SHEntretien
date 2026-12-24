@@ -144,6 +144,8 @@ pannes:
     - '^\[[^\]]*Watchdog[^\]]*\]: (?!.*the server has (stopped responding|not responded))'
     # Services de Mojang injoignables
     - 'sessionserver\.mojang\.com|services discovery|com\.mojang\.authlib'
+    # Sites des plugins injoignables : PlaceholderAPI, statistiques de SuperiorSkyblock2
+    - '(check|ecloud)\.placeholderapi\.com|(uploading|submitting) stats'
   discord:
     # Adresse du webhook du Discord du staff ; vide = rien n'est envoyé, les erreurs se lisent avec /shentretien pannes
     webhook: ""

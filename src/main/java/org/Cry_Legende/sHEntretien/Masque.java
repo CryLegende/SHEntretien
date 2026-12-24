@@ -44,7 +44,25 @@ final class Masque {
             new Regle("(?<![\\w-])(?=(?:[\\w.-]*?\\d[\\w.-]*?[a-z]){3})[\\w-]{18,}\\.[\\w-]{4,}\\.[\\w-]{18,}", "***"),
     };
 
+    /** Couleurs de la console (séquences ANSI) et du jeu (« § »), puis tout ce qui ne s'imprime pas. */
+    private static final Pattern COULEURS = Pattern.compile("\\x1B(?:\\[[0-9;:?]*[ -/]*[@-~]|][^\\x07\\x1B]*(?:\\x07|\\x1B\\\\)?|.)?|§[0-9a-fk-orxA-FK-ORX]");
+    private static final Pattern INVISIBLES = Pattern.compile("[\\p{Cc}\\p{Cs}\\uFFFE\\uFFFF&&[^\\t\\n\\r]]");
+
     private Masque() {
+    }
+
+    /**
+     * Le texte comme logs/latest.log le montre : un plugin qui écrit en couleur met des codes dans sa ligne. Avec eux, la
+     * mémoire (pannes.yml) la rangerait en données binaires, et elle ne serait plus lisible au démarrage suivant.
+     */
+    static String lisible(String texte) {
+        for (int i = 0; i < texte.length(); i++) {
+            char c = texte.charAt(i);
+            if (c < ' ' && c != '\t' && c != '\n' && c != '\r' || c == '§' || c >= 0x7F && c < 0xA0 || Character.isSurrogate(c) || c >= 0xFFFE) {
+                return INVISIBLES.matcher(COULEURS.matcher(texte).replaceAll("")).replaceAll("");
+            }
+        }
+        return texte;
     }
 
     static String masquer(String texte) {

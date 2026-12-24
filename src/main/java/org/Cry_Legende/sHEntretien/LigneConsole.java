@@ -10,6 +10,12 @@ package org.Cry_Legende.sHEntretien;
  */
 record LigneConsole(String fil, String niveau, String journal, String message, Throwable erreur) {
 
+    /** La même ligne, sans ses codes de couleur. */
+    LigneConsole lisible() {
+        String propre = message == null ? "" : Masque.lisible(message);
+        return propre.equals(message) ? this : new LigneConsole(fil, niveau, journal, propre, erreur);
+    }
+
     /** La première ligne du message qui n'est pas vide. */
     String premiereLigne() {
         return premiereLigne(message);

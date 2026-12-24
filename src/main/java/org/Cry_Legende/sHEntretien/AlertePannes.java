@@ -1,5 +1,6 @@
 package org.Cry_Legende.sHEntretien;
 
+import io.papermc.paper.ServerBuildInfo;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.entity.Player;
@@ -188,7 +189,8 @@ final class AlertePannes implements Listener {
         }
     }
 
-    private void traiter(LigneConsole ligne) {
+    private void traiter(LigneConsole ecrite) {
+        LigneConsole ligne = ecrite.lisible();
         if (reglages.ignore(ligne)) {
             return;
         }
@@ -220,7 +222,16 @@ final class AlertePannes implements Listener {
                 parJournal.putIfAbsent(p.getPluginMeta().getLoggerPrefix(), origine);
             }
         }
-        return new LecteurPannes.Plugins(parChargeur, parJournal, Bukkit.getMinecraftVersion());
+        return new LecteurPannes.Plugins(parChargeur, parJournal, versionServeur());
+    }
+
+    /** « 26.4-205-1a2b3c4 » : avec le numéro de construction, une panne du serveur corrigée puis revenue est dite de nouveau. */
+    private static String versionServeur() {
+        try {
+            return ServerBuildInfo.buildInfo().asString(ServerBuildInfo.StringRepresentation.VERSION_SIMPLE);
+        } catch (RuntimeException | LinkageError e) {
+            return Bukkit.getMinecraftVersion();
+        }
     }
 
     private void menage(long maintenant) {
