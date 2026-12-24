@@ -78,7 +78,7 @@ versions:
   a-surveiller:
     - packetevents
     - BlockDisplayCreator
-  # Plugins affichés au plus dans la console et en jeu ; 0 = tous
+  # Plugins affichés au plus en jeu ; 0 = tous. La console a toujours la liste entière.
   lignes-max: 15
   discord:
     # Adresse du webhook du Discord du staff ; vide = rien n'est envoyé

@@ -417,13 +417,7 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
                 + rapport.cible().ligne() + " en " + rapport.millis() + " ms, "
                 + rapport.aVerifier().size() + " à vérifier"
                 + (rapport.eteints().isEmpty() ? "" : ", " + rapport.eteints().size() + " non activé(s)"));
-        int max = this.config.getInt("versions.lignes-max", 15);
-        int montres = 0;
         for (Versions.Jar jar : rapport.aVerifier()) {
-            if (max > 0 && montres++ >= max) {
-                getLogger().info("  … et " + (rapport.aVerifier().size() - max) + " autre(s), /shentretien versions pour tout voir");
-                break;
-            }
             getLogger().info("  à vérifier : " + jar.nom() + " " + jar.version()
                     + (jar.surveille() && jar.modules().isEmpty() ? " (sous surveillance, fichier "
                         : " (modules " + jar.modulesEnTexte() + ", fichier ") + jar.fichier() + ")");
