@@ -9,18 +9,22 @@
 # Versions des plugins : à chaque démarrage, les jars du dossier des plugins sont lus (les noms de fichiers
 #   seulement, aucune classe n'est chargée) pour dire lesquels rangent leur code par version de Minecraft et n'en
 #   livrent aucun pour la version visée. C'est la liste à regarder quand le serveur passe à une nouvelle version.
+# Compatibilité : quand la version du jeu ou un jar a changé, le code de nos plugins est lu pour dire lesquels appellent quelque chose
+#   qui n'existe plus dans le jeu, et à quel endroit. Sans ça, un évènement ou un objet rare plante des semaines après la mise à jour.
+# Réglages : un membre du staff qui recharge un plugin en jeu lit dans son chat ce que ce plugin dit de ses fichiers (option mal écrite…).
 # Alerte panne : une erreur nouvelle dans la console prévient le staff sur Discord, une seule fois. Rien n'est envoyé quand il
 #   n'y a rien de neuf. Les erreurs déjà vues sont gardées dans pannes.yml, écrit par le plugin.
 #
 # Commandes (console comprise) :
 #   /shentretien statut             ce que la purge a fait au démarrage, état de la garde d'arrêt et des versions
 #   /shentretien versions [version] refait la lecture des jars, pour la version du serveur ou celle demandée
+#   /shentretien compat             refait le contrôle de compatibilité de nos plugins avec la version du serveur
 #   /shentretien pannes             les dernières erreurs de la console, avec leur numéro
 #   /shentretien pannes voir <n>    le détail d'une erreur
 #   /shentretien pannes ignorer <n> ne plus jamais la signaler ; la même commande la surveille de nouveau
 #   /shentretien pannes test        envoie un exemple sur Discord
 #   /shentretien reload             relit config.yml et messages.yml ; la purge suivante a lieu au prochain démarrage
-# Permissions : shentretien.admin (op) donne shentretien.admin.statut, .versions, .reload, .pannes (la liste et le détail),
+# Permissions : shentretien.admin (op) donne shentretien.admin.statut, .versions, .compat, .reglages (lire en jeu les fautes d'un fichier rechargé), .reload, .pannes (la liste et le détail),
 #   .pannes.ignorer et .pannes.test.
 # ======================================================================== #
 
@@ -73,6 +77,21 @@ versions:
     nom: "SkyHand"
     # Envoyer aussi quand il n'y a rien à vérifier
     toujours: false
+
+compat:
+  # Vérifie, un moment après le démarrage, que tout ce que nos plugins appellent existe encore dans le jeu. Refait seulement quand la
+  # version du serveur ou un jar a changé. Le code est lu, rien n'est lancé ; environ 3 secondes en arrière-plan
+  active: true
+  # Débuts de noms des plugins vérifiés. Ceux des autres auteurs gardent souvent du code pour d'anciennes versions, qui ne sert pas ici :
+  # il donnerait de fausses alertes
+  plugins:
+    - SH
+    - EasyIslandNPC
+    - EasyAdminEvents
+    - EliteGenerator
+    - BlockDisplayCreator
+  # Lignes montrées au plus, en console et en jeu
+  lignes-max: 15
 
 pannes:
   # Lit les erreurs de la console (ERROR et FATAL), les avertissements écrits avec une exception, et tous les avertissements

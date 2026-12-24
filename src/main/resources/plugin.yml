@@ -11,7 +11,7 @@ loadbefore: [SuperiorSkyblock2]
 commands:
   shentretien:
     description: Administration de SHEntretien.
-    usage: /<command> <statut|versions|pannes|reload>
+    usage: /<command> <statut|versions|compat|pannes|reload>
 
 permissions:
   shentretien.admin:
@@ -20,6 +20,8 @@ permissions:
     children:
       shentretien.admin.statut: true
       shentretien.admin.versions: true
+      shentretien.admin.compat: true
+      shentretien.admin.reglages: true
       shentretien.admin.pannes: true
       shentretien.admin.pannes.ignorer: true
       shentretien.admin.pannes.test: true
@@ -29,6 +31,12 @@ permissions:
     default: op
   shentretien.admin.versions:
     description: Lire les jars et dire quels plugins demandent une mise à jour (/shentretien versions [version]).
+    default: op
+  shentretien.admin.compat:
+    description: Vérifier que nos plugins n'appellent rien qui ait disparu du jeu (/shentretien compat).
+    default: op
+  shentretien.admin.reglages:
+    description: Lire dans le chat les fautes d'un fichier de réglages qu'on vient de recharger.
     default: op
   shentretien.admin.pannes:
     description: Voir les erreurs de la console déjà vues et leur détail (/shentretien pannes, pannes voir <n>).

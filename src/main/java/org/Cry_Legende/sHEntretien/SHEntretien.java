@@ -35,7 +35,7 @@ import java.util.Map;
  */
 public final class SHEntretien extends JavaPlugin implements TabExecutor {
 
-    private static final List<String> SOUS_COMMANDES = List.of("statut", "versions", "pannes", "reload");
+    private static final List<String> SOUS_COMMANDES = List.of("statut", "versions", "compat", "pannes", "reload");
 
     private YamlConfiguration config;
     private YamlConfiguration messages;
@@ -49,6 +49,8 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
     private volatile Versions.Rapport rapportVersions;
     /** Vrai pendant une lecture, pour ne pas en lancer deux à la fois. */
     private final java.util.concurrent.atomic.AtomicBoolean lectureEnCours = new java.util.concurrent.atomic.AtomicBoolean();
+    private final java.util.concurrent.atomic.AtomicBoolean compatEnCours = new java.util.concurrent.atomic.AtomicBoolean();
+    private RelaisReglages relais;
 
     @Override
     public void onLoad() {
@@ -85,6 +87,121 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
             commande.setTabCompleter(this);
         }
         programmerLectureVersions();
+        programmerCompat();
+        this.relais = new RelaisReglages(this);
+        this.relais.poser();
+        getServer().getPluginManager().registerEvents(this.relais, this);
+    }
+
+    // ------------------------------------------------------------------ compatibilité avec la version du jeu
+
+    /** Refait tout seul quand la version du serveur ou un jar a changé depuis la dernière fois : rien à penser après une mise à jour. */
+    private void programmerCompat() {
+        if (!this.config.getBoolean("compat.active", true)) {
+            return;
+        }
+        long secondes = Math.max(1L, this.config.getLong("versions.attendre-secondes", 10L)) + 5L;
+        getServer().getScheduler().runTaskLaterAsynchronously(this, () -> {
+            Path trace = getDataFolder().toPath().resolve("compat.txt");
+            String empreinte = empreinte();
+            try {
+                if (java.nio.file.Files.exists(trace) && java.nio.file.Files.readString(trace).equals(empreinte)) {
+                    return;
+                }
+                verifierCompat(null);
+                java.nio.file.Files.writeString(trace, empreinte);
+            } catch (IOException e) {
+                getLogger().warning("compat.txt : " + e.getMessage());
+            }
+        }, secondes * 20L);
+    }
+
+    /** La version du serveur et chaque jar de plugin (nom, taille, date). */
+    private String empreinte() {
+        StringBuilder s = new StringBuilder(getServer().getVersion());
+        for (Path jar : jars()) {
+            s.append('\n').append(jar.getFileName()).append(' ').append(jar.toFile().length()).append(' ').append(jar.toFile().lastModified());
+        }
+        return s.toString();
+    }
+
+    private List<Path> jars() {
+        try (java.util.stream.Stream<Path> s = java.nio.file.Files.list(getDataFolder().toPath().toAbsolutePath().getParent())) {
+            return s.filter(p -> p.toString().endsWith(".jar")).sorted().toList();
+        } catch (IOException e) {
+            return List.of();
+        }
+    }
+
+    /** À appeler hors des fils du jeu : lit le code de nos plugins (quelques secondes). */
+    private void verifierCompat(CommandSender destinataire) {
+        if (!this.compatEnCours.compareAndSet(false, true)) {
+            if (destinataire != null) {
+                envoyer(destinataire, "versions.en-cours", Map.of());
+            }
+            return;
+        }
+        try {
+            List<String> debuts = this.config.getStringList("compat.plugins");
+            List<Compat.Cible> cibles = new ArrayList<>();
+            Map<String, Plugin> parNom = new java.util.HashMap<>();
+            for (Plugin plugin : getServer().getPluginManager().getPlugins()) {
+                if (debuts.stream().noneMatch(plugin.getName()::startsWith)) {
+                    continue;
+                }
+                String principale = plugin.getPluginMeta().getMainClass();
+                Path jar = Path.of(plugin.getClass().getProtectionDomain().getCodeSource().getLocation().toURI());
+                parNom.put(plugin.getName(), plugin);
+                cibles.add(new Compat.Cible(plugin.getName(), plugin.getPluginMeta().getVersion(), jar,
+                        principale.substring(0, principale.lastIndexOf('.') + 1).replace('.', '/')));
+            }
+            ClassLoader serveur = getServer().getClass().getClassLoader();
+            Compat.Rapport r = Compat.analyser(getServer().getMinecraftVersion(), cibles, jars(),
+                    chemin -> {
+                        java.io.InputStream in = serveur.getResourceAsStream(chemin);
+                        return in == null ? ClassLoader.getSystemResourceAsStream(chemin) : in;
+                    },
+                    (nom, chemin, octets) -> reecrire(parNom.get(nom), chemin, octets));
+            getLogger().info("Compatibilité avec Minecraft " + r.jeu() + " : " + r.plugins() + " plugins lus en " + r.millis() + " ms, "
+                    + r.absents().size() + " appel(s) sans réponse, " + r.bientot().size() + " qui disparaîtra(ont) bientôt");
+            int max = Math.max(1, this.config.getInt("compat.lignes-max", 15));
+            r.absents().stream().limit(max).forEach(m -> getLogger().warning(m.plugin() + " " + m.version() + " appelle " + m.quoi() + ", qui n'existe plus en "
+                    + r.jeu() + " (" + m.ou() + ") : cette partie du plugin plantera, il faut le mettre à jour"));
+            r.bientot().stream().limit(max).forEach(m -> getLogger().info("  à prévoir : " + m.plugin() + " utilise " + m.quoi() + ", annoncé comme retiré (" + m.ou() + ")"));
+            if (destinataire != null) {
+                envoyerCompat(destinataire, r, max);
+            }
+        } catch (IOException | java.net.URISyntaxException | RuntimeException | LinkageError e) {
+            getLogger().log(java.util.logging.Level.WARNING, "Compatibilité : lecture impossible", e);
+        } finally {
+            this.compatEnCours.set(false);
+        }
+    }
+
+    /** Les octets tels que le serveur les charge : il remet lui-même à jour certains anciens noms. */
+    @SuppressWarnings("deprecation")
+    private byte[] reecrire(Plugin plugin, String chemin, byte[] octets) {
+        try {
+            return plugin instanceof org.bukkit.plugin.java.JavaPlugin java ? getServer().getUnsafe().processClass(java.getDescription(), chemin, octets) : octets;
+        } catch (RuntimeException | LinkageError e) {
+            return octets;
+        }
+    }
+
+    private void envoyerCompat(CommandSender destinataire, Compat.Rapport r, int max) {
+        Map<String, String> communes = Map.of("jeu", r.jeu(), "plugins", String.valueOf(r.plugins()), "millis", String.valueOf(r.millis()),
+                "nombre", String.valueOf(r.absents().size()), "bientot", String.valueOf(r.bientot().size()));
+        envoyer(destinataire, r.absents().isEmpty() ? "compat.rien" : "compat.resume", communes);
+        for (int genre = 0; genre < 2; genre++) {
+            List<Compat.Manque> liste = genre == 0 ? r.absents() : r.bientot();
+            for (Compat.Manque m : liste.subList(0, Math.min(max, liste.size()))) {
+                envoyer(destinataire, genre == 0 ? "compat.ligne" : "compat.ligne-bientot", Map.of("jeu", r.jeu(), "plugin", m.plugin(), "version", m.version()),
+                        Map.of("quoi", m.quoi(), "ou", m.ou()));
+            }
+            if (liste.size() > max) {
+                envoyer(destinataire, "compat.suite", Map.of("nombre", String.valueOf(liste.size() - max)));
+            }
+        }
     }
 
     /**
@@ -147,6 +264,9 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
 
     @Override
     public void onDisable() {
+        if (this.relais != null) {
+            this.relais.retirer();
+        }
         if (this.alerte != null) {
             this.alerte.arreter();
             this.alerte = null;
@@ -475,6 +595,11 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
         }
         if (sous.equals("pannes")) {
             this.commandePannes.lancer(expediteur, java.util.Arrays.copyOfRange(args, 1, args.length));
+            return true;
+        }
+        if (sous.equals("compat")) {
+            envoyer(expediteur, "compat.lecture", Map.of());
+            getServer().getAsyncScheduler().runNow(this, tache -> verifierCompat(expediteur));
             return true;
         }
         if (sous.equals("versions")) {

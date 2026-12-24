@@ -47,6 +47,35 @@ versions:
   cible-illisible: "&7&l« &c&lSH &8&l» &c{cible} &7n'est pas une version de Minecraft (exemple &e26.4&7)."
   statut: "&7&l« &e&lSH &8&l» &7Versions des plugins &8• &7visé &e{cible}&7, &e{nombre} &7à vérifier sur &e{jars} &7jars"
 
+# --- Compatibilité avec la version du jeu (/shentretien compat) ---
+# {jeu} = version de Minecraft, {plugins} = plugins lus, {millis} = durée, {nombre} = appels sans réponse, {bientot} = appels à prévoir.
+# Dans les lignes : {plugin} {version} {quoi} (ce qui manque) {ou} (l'endroit du plugin).
+compat:
+  lecture: "&7&l« &e&lSH &8&l» &7Lecture du code de nos plugins, quelques secondes…"
+  rien: "&7&l« &a&lSH &8&l» &a{plugins} &7plugins lus : tout ce qu'ils appellent existe en &a{jeu}&7."
+  resume: "&7&l« &c&lSH &8&l» &c{nombre} &7appel(s) sans réponse en &c{jeu}&7, sur &e{plugins} &7plugins lus :"
+  ligne:
+    texte: "&8• &c{plugin} &7{version} &8• &f{quoi} &b[Survolez]"
+    survol:
+      - "&7Appelé par &f{ou}"
+      - ""
+      - "&7Cette fonction n'existe plus en &f{jeu}&7 :"
+      - "&7la partie du plugin qui l'appelle plantera."
+      - "&7Le plugin est à mettre à jour."
+  ligne-bientot:
+    texte: "&8• &6{plugin} &7{version} &8• &f{quoi} &8• &6à prévoir &b[Survolez]"
+    survol:
+      - "&7Appelé par &f{ou}"
+      - ""
+      - "&7Cette fonction marche encore, mais elle est"
+      - "&7annoncée comme retirée d'une prochaine version."
+  suite: "&8  … et &7{nombre} &8autre(s)."
+
+# --- Fautes d'un fichier, montrées à qui recharge le plugin en jeu ---
+# {plugin} = le plugin rechargé, {ligne} = ce qu'il dit en console.
+reglages:
+  ligne: "&8• &6{plugin} &8• &7{ligne}"
+
 # --- Erreurs de la console (/shentretien pannes) ---
 # {n} = numéro de l'erreur, {nom} = plugin et version, {plugin} = plugin seul, {ligne} = première ligne de l'erreur, {resume} =
 # l'exception ou le début de la ligne, {endroit} = endroit du code, {fois} = combien de fois elle est arrivée, {premiere} et
