@@ -624,7 +624,9 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
             reglerAlerte();
             envoyer(expediteur, "recharge", Map.of());
         } catch (IOException | InvalidConfigurationException e) {
-            envoyer(expediteur, "recharge-erreur", Map.of("fichier", fichier, "erreur", String.valueOf(e.getMessage())));
+            // {fichier} est déjà dans le texte : la cause dit la ligne et le problème sans le nommer une deuxième fois
+            Throwable probleme = e.getCause() instanceof InvalidConfigurationException ? e.getCause() : e;
+            envoyer(expediteur, "recharge-erreur", Map.of("fichier", fichier, "erreur", String.valueOf(probleme.getMessage())));
         }
         return true;
     }
