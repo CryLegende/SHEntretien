@@ -96,6 +96,18 @@ class EcouteConsoleTest {
     }
 
     @Test
+    @DisplayName("une ligne géante est coupée avant d'attendre dans la file : ni mémoire remplie, ni lecture sans fin")
+    void ligneGeante() {
+        ecoute.append(org.apache.logging.log4j.core.impl.Log4jLogEvent.newBuilder().setLoggerName("AuthMe").setLevel(Level.ERROR).setThreadName("x")
+                .setMessage(new org.apache.logging.log4j.message.SimpleMessage("x".repeat(500_000))).build());
+        LigneConsole l = file.poll();
+        assertTrue(l.message().length() <= EcouteConsole.LIGNE_MAX, "gardés : " + l.message().length());
+        ReglagesPannes r = ReglagesPannes.lire(org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(new java.io.InputStreamReader(
+                EcouteConsoleTest.class.getResourceAsStream("/config.yml"), java.nio.charset.StandardCharsets.UTF_8)), m -> { });
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> r.ignore(l));
+    }
+
+    @Test
     @DisplayName("posée deux fois, une ligne n'est lue qu'une fois ; retirée, elle ne lit plus rien")
     void poseEtRetrait() {
         ecoute.poser();

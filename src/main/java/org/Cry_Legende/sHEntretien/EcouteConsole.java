@@ -21,6 +21,8 @@ import java.util.concurrent.atomic.LongAdder;
 final class EcouteConsole extends AbstractAppender {
 
     private static final String NOM = "SHEntretien-pannes";
+    /** Caractères gardés d'une ligne : un message en montre 200, et des milliers de lignes peuvent attendre dans la file. */
+    static final int LIGNE_MAX = 4000;
 
     private final BlockingQueue<LigneConsole> file;
     private final LongAdder lues = new LongAdder();
@@ -77,7 +79,8 @@ final class EcouteConsole extends AbstractAppender {
         }
         lues.increment();
         // le texte est pris tout de suite : log4j réutilise ses événements d'une ligne à l'autre
-        if (!file.offer(new LigneConsole(e.getThreadName(), e.getLevel().name(), journal, e.getMessage().getFormattedMessage(), erreur))) {
+        String texte = e.getMessage().getFormattedMessage();
+        if (!file.offer(new LigneConsole(e.getThreadName(), e.getLevel().name(), journal, texte == null ? "" : LecteurPannes.couper(texte, LIGNE_MAX), erreur))) {
             perdues.increment();
         }
     }

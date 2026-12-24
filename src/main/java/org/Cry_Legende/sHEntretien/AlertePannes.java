@@ -174,8 +174,9 @@ final class AlertePannes implements Listener {
                 if (fin || maintenant - derniereEcriture >= (ecrireVite ? 5_000 : MINUTE)) {
                     ecrire(maintenant);
                 }
-            } catch (RuntimeException | LinkageError e) {
-                // une seule fois : cette ligne n'est pas relue par l'alerte, mais une erreur en boucle remplirait la console
+            } catch (RuntimeException | LinkageError | StackOverflowError e) {
+                // la ligne en cause est sautée et l'alerte continue ; un motif de pannes.ignores trop gourmand déborde ici, par exemple
+                // dit une seule fois : cette ligne n'est pas relue par l'alerte, mais une erreur en boucle remplirait la console
                 if (!erreurDite) {
                     erreurDite = true;
                     plugin.getLogger().log(Level.SEVERE, "Alerte panne : erreur de l'alerte elle-même, les suivantes ne seront pas écrites", e);
