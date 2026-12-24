@@ -98,6 +98,29 @@ class PannesTest {
         java.nio.file.Files.delete(f);
     }
 
+    /** Un arrêt dont le serveur écrit {@code moParPas} Mo entre deux regards, puis plus rien. Rend la durée au moment de la coupure. */
+    private static int coupure(int secondes, int max, int... moParPas) throws InterruptedException {
+        long[] ecrits = {0};
+        int[] pas = {-1};
+        return GardeArret.attendre(secondes, max, () -> ecrits[0], s -> {
+            if (pas[0] >= 0 && pas[0] < moParPas.length) {
+                ecrits[0] += moParPas[pas[0]] * 1024L * 1024L;
+            }
+            pas[0]++;
+        }, dite -> { });
+    }
+
+    @Test
+    @DisplayName("Garde d'arrêt : un serveur bloqué est coupé à l'heure, une longue sauvegarde est attendue, jamais sans fin")
+    void sauvegardeLongue() throws Exception {
+        assertEquals(300, coupure(300, 1800), "bloqué : rien n'est écrit");
+        assertEquals(300 + 4 * 130, coupure(300, 1800, 40, 40, 3, 2), "quatre pas de sauvegarde, puis un pas de silence");
+        assertEquals(1800, coupure(300, 1800, java.util.stream.IntStream.generate(() -> 5).limit(100).toArray()), "au plus trente minutes");
+        assertEquals(300, coupure(300, 0, 40, 40), "secondes-sauvegarde à 0 : la coupure ne regarde rien");
+        assertEquals(300, GardeArret.attendre(300, 1800, () -> -1, s -> { }, dite -> { }), "système qui ne dit pas ce qui est écrit");
+        assertEquals(10, coupure(10, 1800), "délai plus court que l'observation");
+    }
+
     private final Set<String> joueurs = new HashSet<>();
     private final LecteurPannes lecteur = new LecteurPannes(joueurs::contains);
 

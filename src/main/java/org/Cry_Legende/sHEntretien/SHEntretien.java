@@ -318,7 +318,7 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
         }
         if (this.config.getBoolean("garde-arret.active", true)) {
             this.garde = new GardeArret(getServer(), getLogger(), Math.max(10, this.config.getInt("garde-arret.secondes", 300)),
-                    getDataFolder().toPath());
+                    this.config.getInt("garde-arret.secondes-sauvegarde", 1800), getDataFolder().toPath());
             this.garde.demarrer();
             // tous les plugins activés : leurs noms sont notés tant que le serveur répond
             GardeArret g = this.garde;

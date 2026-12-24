@@ -1,8 +1,8 @@
 # ======================================================================== #
 # SHEntretien : l'entretien du serveur fait par le serveur lui-même, sans tâche planifiée autour de lui.
 #
-# Garde d'arrêt : quand un arrêt du serveur dure plus de garde-arret.secondes (un plugin bloqué pendant l'arrêt), la JVM
-#   est coupée et le script de lancement du serveur le relance.
+# Garde d'arrêt : quand un arrêt du serveur dure plus de garde-arret.secondes sans plus rien enregistrer (un plugin bloqué
+#   pendant l'arrêt), la JVM est coupée et le script de lancement du serveur le relance.
 # Journal de la banque des îles : à chaque démarrage, avant que SuperiorSkyblock2 n'ouvre sa base, les dépôts
 #   automatiques de son journal (sans joueur : les ventes des coffres en mode île) plus vieux que
 #   banque-iles.garder-heures sont effacés. Les dépôts et les retraits des joueurs ne sont jamais touchés.
@@ -34,6 +34,9 @@ garde-arret:
   active: true
   # En secondes
   secondes: 300
+  # Un arrêt long n'est pas toujours bloqué : tant que le serveur enregistre encore ses mondes ou les données d'un plugin, la
+  # coupure attend, au plus jusqu'à ce temps depuis le début de l'arrêt, en secondes
+  secondes-sauvegarde: 1800
 
 banque-iles:
   # Purge du journal de la banque des îles à chaque démarrage

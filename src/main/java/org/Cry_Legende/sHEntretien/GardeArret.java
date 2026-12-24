@@ -14,6 +14,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 import java.util.logging.Logger;
 
 /**
@@ -25,7 +27,11 @@ import java.util.logging.Logger;
  * {@value #FICHIER} : l'alerte part au démarrage suivant.
  * <p>
  * Le fil ne dépend pas de l'ordre où les plugins sont désactivés : il voit l'arrêt commencer, même quand un plugin désactivé
- * avant SHEntretien reste bloqué.
+ * avant SHEntretien reste bloqué. Le serveur ne se dit en arrêt qu'au début de son arrêt : une sauvegarde ou un rechargement en
+ * cours de jeu ne déclenche rien.
+ * <p>
+ * Un arrêt long n'est pas toujours un arrêt bloqué : tant que le serveur écrit encore (mondes à enregistrer sur un disque lent,
+ * données d'un plugin), la coupure attend, elle perdrait ce qui n'est pas encore écrit.
  */
 final class GardeArret {
 
@@ -36,6 +42,10 @@ final class GardeArret {
     private static final int LIGNES_PRINCIPAL = 80;
     private static final int LIGNES_AUTRE = 25;
     private static final int FILS_MAX = 20;
+    /** Temps d'observation avant de couper. Le serveur attend jusqu'à 60 s les tâches d'un monde, puis 60 s ses fichiers, sans rien écrire. */
+    private static final int OBSERVER_S = 130;
+    /** Octets écrits pendant ce temps au-dessus desquels le serveur travaille encore : un serveur bloqué n'écrit que son journal. */
+    static final long TRAVAILLE = 1L << 20;
 
     /**
      * Ce qu'un arrêt bloqué a laissé.
@@ -47,24 +57,67 @@ final class GardeArret {
     record Rapport(int secondes, String nom, String endroit, List<String> autres, List<String> piles) {
     }
 
+    /** Le temps qui passe, remplacé dans les essais. */
+    @FunctionalInterface
+    interface Pause {
+        void dormir(int secondes) throws InterruptedException;
+    }
+
     private final Thread fil;
     private volatile LecteurPannes.Plugins plugins = new LecteurPannes.Plugins(Map.of(), Map.of(), "");
 
-    GardeArret(Server serveur, Logger journal, int secondes, Path dossier) {
+    /**
+     * @param secondes    durée d'un arrêt à partir de laquelle un serveur qui n'écrit plus rien est coupé
+     * @param secondesMax durée à partir de laquelle il l'est même s'il écrit encore
+     */
+    GardeArret(Server serveur, Logger journal, int secondes, int secondesMax, Path dossier) {
         this.fil = new Thread(() -> {
             try {
                 while (!serveur.isStopping()) {
                     Thread.sleep(2000);
                 }
-                journal.info("Arrêt du serveur commencé : la JVM est coupée s'il dure plus de " + secondes + " s.");
-                Thread.sleep(secondes * 1000L);
-                couper(journal, secondes, dossier);
+                journal.info("Arrêt du serveur commencé : la JVM est coupée s'il est bloqué plus de " + secondes + " s.");
+                int duree = attendre(secondes, secondesMax, GardeArret::ecrits, s -> Thread.sleep(s * 1000L), journal::info);
+                couper(journal, duree, dossier);
             } catch (InterruptedException e) {
                 // SHEntretien désactivé hors d'un arrêt (rechargement) : la garde s'arrête avec lui
                 Thread.currentThread().interrupt();
             }
         }, FIL);
         this.fil.setDaemon(true);
+    }
+
+    /** Attend le moment de couper ; rend la durée de l'arrêt à ce moment. {@code ecrits} : octets écrits depuis le lancement, -1 si inconnu. */
+    static int attendre(int secondes, int secondesMax, LongSupplier ecrits, Pause pause, Consumer<String> dire) throws InterruptedException {
+        int pas = Math.min(OBSERVER_S, secondes);
+        int duree = secondes - pas;
+        pause.dormir(duree);
+        while (true) {
+            long avant = ecrits.getAsLong();
+            pause.dormir(pas);
+            duree += pas;
+            long ecrit = avant < 0 ? 0 : ecrits.getAsLong() - avant;
+            if (ecrit < TRAVAILLE || duree >= secondesMax) {
+                return duree;
+            }
+            dire.accept("L'arrêt dure depuis " + duree + " s, mais le serveur enregistre encore ses données (" + (ecrit >> 20) + " Mo en " + pas
+                    + " s) : la coupure attend, au plus jusqu'à " + secondesMax + " s.");
+            pas = Math.min(OBSERVER_S, secondesMax - duree);
+        }
+    }
+
+    /** Octets que ce serveur a écrits depuis son lancement (fichiers et réseau), -1 quand le système ne le dit pas (hors de Linux). */
+    static long ecrits() {
+        try {
+            for (String ligne : Files.readAllLines(Path.of("/proc/self/io"))) {
+                if (ligne.startsWith("wchar:")) {
+                    return Long.parseLong(ligne.substring("wchar:".length()).strip());
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            // rien à lire : la garde coupe à l'heure prévue
+        }
+        return -1;
     }
 
     /** Écrire les piles peut se bloquer à son tour (journal coincé) : un autre fil le fait, et la coupure l'attend 10 s au plus. */
