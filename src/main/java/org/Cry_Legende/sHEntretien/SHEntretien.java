@@ -6,6 +6,7 @@ import net.kyori.adventure.text.TextReplacementConfig;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.Cry_Legende.socle.FichierConfig;
+import org.Cry_Legende.socle.Socle;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
@@ -14,9 +15,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.event.HandlerList;
-import org.bukkit.permissions.Permission;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
@@ -37,8 +36,9 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
 
     private static final List<String> SOUS_COMMANDES = List.of("statut", "versions", "compat", "pannes", "reload");
 
-    private YamlConfiguration config;
-    private YamlConfiguration messages;
+    // lus aussi par les lectures en arrière-plan et le fil de l'alerte
+    private volatile YamlConfiguration config;
+    private volatile YamlConfiguration messages;
     private GardeArret garde;
     /** L'alerte panne ; null quand elle est éteinte. */
     private volatile AlertePannes alerte;
@@ -71,7 +71,7 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
 
     @Override
     public void onEnable() {
-        declarerPermissions();
+        Socle.demarrer(this);
         try {
             this.messages = FichierConfig.charger(this, "messages.yml");
         } catch (IOException | InvalidConfigurationException e) {
@@ -360,8 +360,9 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
             if (cible == null) {
                 if (destinataire != null) {
                     envoyer(destinataire, "versions.cible-illisible", Map.of("cible", demandee));
+                } else {
+                    getLogger().warning("versions.cible n'est pas une version de Minecraft : " + demandee);
                 }
-                getLogger().warning("versions.cible n'est pas une version de Minecraft : " + demandee);
                 return;
             }
             List<String> actifs = new ArrayList<>();
@@ -480,16 +481,6 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
         String erreur = Discord.envoyer(url, Discord.texte(this.config.getString("versions.discord.nom", "SkyHand"), contenu));
         if (erreur != null) {
             getLogger().warning("Bilan des versions pas envoyé à Discord : " + erreur);
-        }
-    }
-
-    /** Un premier chargement à chaud n'enregistre pas les permissions de plugin.yml : elles le sont ici quand il en manque. */
-    private void declarerPermissions() {
-        PluginManager gestion = getServer().getPluginManager();
-        for (Permission permission : getPluginMeta().getPermissions()) {
-            if (gestion.getPermission(permission.getName()) == null) {
-                gestion.addPermission(permission);
-            }
         }
     }
 

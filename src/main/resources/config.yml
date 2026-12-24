@@ -68,9 +68,7 @@ versions:
   # Plugins qui écrivent les versions de Minecraft dans leur code et non dans des noms de dossiers : leur code est lu
   # aussi, et ils restent dans le bilan, marqués « sous surveillance », tant qu'il ne cite pas la version visée.
   a-surveiller:
-    - ProtocolLib
     - packetevents
-    - ShopGUIPlus
     - BlockDisplayCreator
   # Plugins affichés au plus dans la console et en jeu ; 0 = tous
   lignes-max: 15

@@ -15,7 +15,7 @@ commands:
 
 permissions:
   shentretien.admin:
-    description: Toutes les sous-commandes de /shentretien (statut, versions, pannes, reload).
+    description: Toutes les sous-commandes de /shentretien (statut, versions, compat, pannes, reload).
     default: op
     children:
       shentretien.admin.statut: true
