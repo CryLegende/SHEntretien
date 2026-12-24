@@ -22,6 +22,10 @@ final class Masque {
             // « Unhandled exception executing 'login motdepasse' in … » : seul le nom de la commande reste
             new Regle("(executing (?:tab-completer for |command )?'/?[^\\s']+) .*(?=' in )", "$1 …"),
             new Regle("(command exception: /\\S+) .*", "$1 …"),
+            new Regle("('/[^\\s']+) .*(?=' threw an exception)", "$1 …"),
+            new Regle("(command mismatch between server and client \\('/?[^\\s']+) .*(?='\\): got )", "$1 …"),
+            // un paquet que le serveur recopie quand il échoue : la commande, le message, le panneau ou le champ de dialogue du joueur
+            new Regle("\\b(Serverbound\\w+)\\[.*", "$1[…]"),
             new Regle("(?<![\\w/])(/(?:login|l|log|register|reg|changepassword|changepass|cp|unregister|unreg|email|totp|2fa)) [^'\"\\n]+", "$1 …"),
             // adresse : le protocole et l'hôte, sans identifiants, chemin ni paramètres
             new Regle("\\b([a-z][a-z0-9+.-]*(?::[a-z][a-z0-9+.-]*)*://)(?:[^\\s/@\"'<>]*@)?([^\\s/?#;\"'<>()]+)[/?#;][^\\s\"'<>)]*", "$1$2/…"),

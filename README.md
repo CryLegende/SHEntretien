@@ -53,7 +53,8 @@ Quand une erreur **nouvelle** apparaît dans la console, le staff reçoit un seu
 - **Retour** : une erreur déjà signalée l'est de nouveau quand elle revient après une mise à jour de son plugin, ou après `silence-jours` jours entiers sans elle (7). Ces revenues sont réunies pendant `revenues-regrouper-minutes` (60) pour partir en un seul message ; une erreur jamais vue n'attend pas et les emporte avec elle.
 - **Le message** part `regrouper-secondes` après la première erreur nouvelle, jamais avant `apres-demarrage-secondes` après un démarrage, et au plus toutes les `intervalle-minutes`. Il donne le serveur, le plugin et sa version, la première ligne (200 caractères), l'endroit du code et le nombre de fois, pour `par-message` erreurs au plus ; les autres y sont comptées. Discord injoignable : rien n'est perdu, l'envoi est réessayé de plus en plus lentement.
 - **Première mise en route** : tout ce qui arrive pendant `apprentissage-heures` est appris sans être signalé, et un seul message en donne le nombre à la fin.
-- **Jamais dans un message** : adresse IP, mot de passe, jeton, adresse mail, chemin et paramètres d'une adresse, ni ce qu'un joueur a tapé derrière une commande.
+- **Jamais dans un message** : adresse IP, mot de passe, jeton, adresse mail, chemin et paramètres d'une adresse, ni ce qu'un joueur a tapé (derrière une commande, dans le chat, sur un panneau ou dans une fenêtre).
+- **Avalanche d'erreurs** : 4 096 lignes au plus attendent d'être lues, coupées à 4 000 caractères ; au-delà, elles sont seulement comptées (`/shentretien statut`).
 - **Bruits connus** : `pannes.ignores` (expressions régulières) et `/shentretien pannes ignorer <n>`.
 
 Coût mesuré : rien sur une ligne INFO, 0,05 µs par erreur sur le fil qui l'écrit. Le fil de l'alerte y passe ensuite 9 µs pour une exception ou un message déjà vu, 60 µs pour un message qui change à chaque fois.

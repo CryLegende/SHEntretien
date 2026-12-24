@@ -73,6 +73,19 @@ class MasqueTest {
         masque("Unhandled exception executing command 'login' in plugin AuthMe v5", "Unhandled exception executing command 'login' in plugin AuthMe v5");
         masque("commande /register …", "commande /register azerty azerty");
         masque("Command exception: /msg …", "Command exception: /msg Bob un secret");
+        masque("'/msg …' threw an exception", "'/msg Bob j'ai un secret' threw an exception");
+        masque("Signed command mismatch between server and client ('msg …'): got [a] from client, but expected [b]",
+                "Signed command mismatch between server and client ('msg Bob un secret'): got [a] from client, but expected [b]");
+    }
+
+    @Test
+    @DisplayName("ce qu'un joueur a tapé, dans le paquet que le serveur recopie quand il échoue")
+    void paquets() {
+        masque("Failed to handle packet ServerboundChatCommandPacket[…]", "Failed to handle packet ServerboundChatCommandPacket[command=msg Bob un secret], suppressing error");
+        masque("Failed to handle packet ServerboundCustomClickActionPacket[…]",
+                "Failed to handle packet ServerboundCustomClickActionPacket[id=shlogin:entrer, payload=Optional[{champ:\"azerty\"}]], suppressing error");
+        masque("Received class net.minecraft.network.protocol.game.ServerboundChatPacket that couldn't be processed",
+                "Received class net.minecraft.network.protocol.game.ServerboundChatPacket that couldn't be processed");
     }
 
     @Test
