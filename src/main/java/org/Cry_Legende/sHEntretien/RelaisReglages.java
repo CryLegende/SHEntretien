@@ -5,8 +5,10 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.LoggerContext;
 import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.LoggerConfig;
 import org.apache.logging.log4j.core.config.Property;
 import org.bukkit.Bukkit;
+import org.bukkit.command.PluginIdentifiableCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -32,7 +34,8 @@ final class RelaisReglages extends AbstractAppender implements Listener {
     private static final long ATTENTE_MS = 4_000;
     private static final int LIGNES_MAX = 8;
 
-    private record Demande(Player joueur, String commande, long fin, int[] lignes) {
+    /** @param journal le nom sous lequel écrit le plugin rechargé, null quand le serveur ne sait pas à qui est la commande */
+    private record Demande(Player joueur, String commande, String journal, long fin, int[] lignes) {
     }
 
     private final SHEntretien plugin;
@@ -44,12 +47,20 @@ final class RelaisReglages extends AbstractAppender implements Listener {
         start();
     }
 
+    /** Sans effet si le relais est déjà posé ; une configuration de log4j relue l'a peut-être retiré. */
     void poser() {
-        ((LoggerContext) LogManager.getContext(Bukkit.class.getClassLoader(), false)).getConfiguration().getRootLogger().addAppender(this, Level.WARN, null);
+        LoggerConfig racine = racine();
+        if (racine.getAppenders().get(NOM) != this) {
+            racine.addAppender(this, Level.WARN, null);
+        }
     }
 
     void retirer() {
-        ((LoggerContext) LogManager.getContext(Bukkit.class.getClassLoader(), false)).getConfiguration().getRootLogger().removeAppender(NOM);
+        racine().removeAppender(NOM);
+    }
+
+    private static LoggerConfig racine() {
+        return ((LoggerContext) LogManager.getContext(Bukkit.class.getClassLoader(), false)).getConfiguration().getRootLogger();
     }
 
     /** Le nom de la commande rechargée, null si ce n'est pas un rechargement. */
@@ -58,7 +69,12 @@ final class RelaisReglages extends AbstractAppender implements Listener {
         return m.matches() ? m.group(1).toLowerCase(Locale.ROOT) : null;
     }
 
-    /** Cette ligne vient-elle du plugin de cette commande ? « shmenu » pour SHMenu ; une autre commande du même plugin : par son début. */
+    /** Le nom sous lequel écrit le plugin de cette commande ou de cet alias, null si le serveur ne le sait pas. */
+    private static String journal(String commande) {
+        return Bukkit.getCommandMap().getCommand(commande) instanceof PluginIdentifiableCommand c ? c.getPlugin().getLogger().getName() : null;
+    }
+
+    /** Commande dont le serveur ne connaît pas le plugin : « shmenu » vaut pour SHMenu, une autre commande du même plugin par son début. */
     static boolean concerne(String commande, String journal) {
         String j = journal.toLowerCase(Locale.ROOT);
         return j.equals(commande) || j.equals("sh" + commande) || commande.startsWith(j);
@@ -68,7 +84,9 @@ final class RelaisReglages extends AbstractAppender implements Listener {
     public void onCommande(PlayerCommandPreprocessEvent e) {
         String commande = rechargee(e.getMessage());
         if (commande != null && e.getPlayer().hasPermission("shentretien.admin.reglages")) {
-            demandes.put(e.getPlayer().getUniqueId(), new Demande(e.getPlayer(), commande, System.currentTimeMillis() + ATTENTE_MS, new int[1]));
+            poser();
+            demandes.put(e.getPlayer().getUniqueId(),
+                    new Demande(e.getPlayer(), commande, journal(commande), System.currentTimeMillis() + ATTENTE_MS, new int[1]));
         }
     }
 
@@ -85,7 +103,7 @@ final class RelaisReglages extends AbstractAppender implements Listener {
             return;
         }
         for (Demande d : demandes.values()) {
-            if (concerne(d.commande, journal) && d.lignes[0]++ < LIGNES_MAX) {
+            if ((d.journal == null ? concerne(d.commande, journal) : d.journal.equals(journal)) && d.lignes[0]++ < LIGNES_MAX) {
                 d.joueur.getScheduler().run(plugin, t -> plugin.envoyer(d.joueur, "reglages.ligne", Map.of("plugin", journal), Map.of("ligne", texte)), null);
             }
         }
