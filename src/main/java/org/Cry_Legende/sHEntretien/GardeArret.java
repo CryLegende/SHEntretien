@@ -30,8 +30,8 @@ import java.util.logging.Logger;
  * avant SHEntretien reste bloqué. Le serveur ne se dit en arrêt qu'au début de son arrêt : une sauvegarde ou un rechargement en
  * cours de jeu ne déclenche rien.
  * <p>
- * Un arrêt long n'est pas toujours un arrêt bloqué : tant que le serveur écrit encore (mondes à enregistrer sur un disque lent,
- * données d'un plugin), la coupure attend, elle perdrait ce qui n'est pas encore écrit.
+ * Un arrêt long n'est pas toujours un arrêt bloqué : tant que le serveur écrit encore sur le disque (mondes à enregistrer,
+ * fichiers d'un plugin), la coupure attend, elle perdrait ce qui n'est pas encore écrit.
  */
 final class GardeArret {
 
@@ -76,8 +76,8 @@ final class GardeArret {
                 while (!serveur.isStopping()) {
                     Thread.sleep(2000);
                 }
-                journal.info("Arrêt du serveur commencé : la JVM est coupée s'il est bloqué plus de " + secondes + " s.");
-                int duree = attendre(secondes, secondesMax, GardeArret::ecrits, s -> Thread.sleep(s * 1000L), journal::info);
+                dire(journal, "Arrêt du serveur commencé : la JVM est coupée s'il est bloqué plus de " + secondes + " s.");
+                int duree = attendre(secondes, secondesMax, GardeArret::ecrits, s -> Thread.sleep(s * 1000L), texte -> dire(journal, texte));
                 couper(journal, duree, dossier);
             } catch (InterruptedException e) {
                 // SHEntretien désactivé hors d'un arrêt (rechargement) : la garde s'arrête avec lui
@@ -106,18 +106,28 @@ final class GardeArret {
         }
     }
 
-    /** Octets que ce serveur a écrits depuis son lancement (fichiers et réseau), -1 quand le système ne le dit pas (hors de Linux). */
+    /**
+     * Octets que ce serveur a écrits sur le disque depuis son lancement, -1 quand le système ne le dit pas (hors de Linux). Le réseau
+     * n'y est pas : un serveur bloqué répond encore au proxy, qui l'interroge chaque seconde.
+     */
     static long ecrits() {
         try {
             for (String ligne : Files.readAllLines(Path.of("/proc/self/io"))) {
-                if (ligne.startsWith("wchar:")) {
-                    return Long.parseLong(ligne.substring("wchar:".length()).strip());
+                if (ligne.startsWith("write_bytes:")) {
+                    return Long.parseLong(ligne.substring("write_bytes:".length()).strip());
                 }
             }
         } catch (IOException | RuntimeException e) {
             // rien à lire : la garde coupe à l'heure prévue
         }
         return -1;
+    }
+
+    /** Le journal est peut-être ce qui bloque l'arrêt : un autre fil écrit, la garde ne l'attend pas. */
+    private static void dire(Logger journal, String texte) {
+        Thread ligne = new Thread(() -> journal.info(texte), FIL);
+        ligne.setDaemon(true);
+        ligne.start();
     }
 
     /** Écrire les piles peut se bloquer à son tour (journal coincé) : un autre fil le fait, et la coupure l'attend 10 s au plus. */
@@ -261,7 +271,21 @@ final class GardeArret {
     }
 
     void demarrer() {
+        repeter();
         this.fil.start();
+    }
+
+    /**
+     * Fait tout une fois à vide. Pendant un arrêt, SHEntretien est désactivé et son jar fermé, souvent avant le regard suivant du fil :
+     * une classe dont la garde ne s'est pas encore servie ne se chargerait plus, et elle mourrait sans rien couper.
+     */
+    private void repeter() {
+        try {
+            attendre(0, 0, GardeArret::ecrits, s -> { }, texte -> { });
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        ecrire(examiner(Map.of(Thread.currentThread(), Thread.currentThread().getStackTrace()), plugins, 0));
     }
 
     void arreter() {

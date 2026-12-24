@@ -22,7 +22,7 @@ Utilisé sur : **Opale** (tout), **lobby** et **login** (garde d'arrêt et alert
 
 Un fil regarde si le serveur s'arrête. Quand un arrêt dure plus de `garde-arret.secondes` (300 par défaut), par exemple un plugin bloqué pendant sa désactivation, la JVM est coupée et le script de lancement du serveur le relance. Le fil voit l'arrêt commencer quel que soit l'ordre de désactivation des plugins : il agit même quand le plugin bloqué est désactivé avant SHEntretien. Une sauvegarde (`save-all`) ou un rechargement en cours de jeu n'est pas un arrêt : la garde ne regarde que l'arrêt lui-même.
 
-Un arrêt long n'est pas toujours bloqué. Avant de couper, la garde regarde si le serveur écrit encore (mondes à enregistrer sur un disque lent, données d'un plugin) : tant que c'est le cas, elle attend et le dit en console, au plus jusqu'à `garde-arret.secondes-sauvegarde` (1800).
+Un arrêt long n'est pas toujours bloqué. Avant de couper, la garde regarde si le serveur écrit encore sur le disque (mondes à enregistrer, fichiers d'un plugin) : tant que c'est le cas, elle attend et le dit en console, au plus jusqu'à `garde-arret.secondes-sauvegarde` (1800).
 
 Avant de couper, la garde écrit `arret-bloque.yml` : le plugin en cause (celui dont le `onDisable` est sur le fil principal), la ligne de code et les piles du fil principal et des fils des plugins. Au démarrage suivant, la console le redit et l'alerte panne l'envoie au staff ; le fichier devient `arret-bloque-dernier.yml`.
 
