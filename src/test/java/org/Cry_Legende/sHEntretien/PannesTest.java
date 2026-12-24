@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** L'alerte panne sans serveur : ce qui fait une panne, quand elle est dite, ce que la mémoire garde. */
@@ -278,6 +279,32 @@ class PannesTest {
     }
 
     @Test
+    @DisplayName("une ligne écrite en couleur est lue sans ses codes, et reste lisible après un redémarrage")
+    void ligneEnCouleur() throws Exception {
+        String texte = "Version du serveur non gérée 🎄";
+        LigneConsole couleur = erreur("SHGuide", "\u001B[0;91m" + texte + "\u001B[0m\u0007", null);
+        assertEquals(texte, couleur.lisible().message());
+        assertEquals("[Server thread/ERROR]: [SHGuide] " + texte, couleur.lisible().brute());
+        // avec ses codes, le YAML rangerait la ligne en données binaires : au démarrage suivant, elle se lirait « [B@611ef2d6 »
+        YamlConfiguration brute = new YamlConfiguration();
+        brute.set("ligne", couleur.message());
+        YamlConfiguration relue = new YamlConfiguration();
+        relue.loadFromString(brute.saveToString());
+        assertTrue(relue.getString("ligne").startsWith("[B@"), brute.saveToString());
+        LigneConsole simple = erreur("SHGuide", texte, null);
+        assertSame(simple, simple.lisible());
+        assertEquals(lecteur.lire(simple, PLUGINS).cle(), lecteur.lire(couleur, PLUGINS).cle());
+
+        Pannes p = pretes();
+        p.noter(lecteur.lire(couleur, PLUGINS), T0);
+        String ecrit = p.ecrire();
+        assertFalse(ecrit.contains("!!binary"), ecrit);
+        assertEquals(texte, Pannes.lire(ecrit, reglages(0), T0).dernieres(1).getFirst().ligne);
+        assertEquals("a&b < > § 5", Masque.lisible("a&b < > § 5"));
+        assertEquals("rouge", Masque.lisible("§crou§lge\uD83C"));
+    }
+
+    @Test
     @DisplayName("un trait et une pile écrite ligne par ligne ne sont pas des pannes")
     void lignesMuettes() {
         assertNull(lire("Minecraft", "------------------------------", null));
@@ -409,7 +436,10 @@ class PannesTest {
                 new LigneConsole("Server thread", "WARN", "", "Can't keep up! Is the server overloaded? Running 2034ms or 40 ticks behind", null),
                 new LigneConsole("Watchdog Thread", "ERROR", "Minecraft", "Current Thread: Server thread", null),
                 new LigneConsole("Watchdog Thread", "ERROR", "Minecraft", "Entire Thread Dump:", null),
-                new LigneConsole("Yggdrasil Key Fetcher", "ERROR", "com.mojang.authlib.yggdrasil.ServicesKeyInfo", "Failed to request yggdrasil public key", null)));
+                new LigneConsole("Yggdrasil Key Fetcher", "ERROR", "com.mojang.authlib.yggdrasil.ServicesKeyInfo", "Failed to request yggdrasil public key", null),
+                new LigneConsole("Server thread", "WARN", "PlaceholderAPI", "Failed to download expansion information",
+                        new java.io.IOException("Server returned HTTP response code: 524 for URL: https://ecloud.placeholderapi.com/api/v3/?platform=bukkit")),
+                new LigneConsole("Stats", "ERROR", "SuperiorSkyblock2", "java.lang.RuntimeException: Received error code when submitting stats: 502", null)));
         for (LigneConsole l : bruits) {
             assertTrue(r.ignore(l), l.brute());
         }

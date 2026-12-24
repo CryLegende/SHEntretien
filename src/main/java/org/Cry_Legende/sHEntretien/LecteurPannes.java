@@ -141,7 +141,7 @@ final class LecteurPannes {
 
     /** Première ligne d'un texte, sans rien de secret. */
     private static String propre(String texte) {
-        return Masque.masquer(couper(LigneConsole.premiereLigne(texte).strip(), 1000));
+        return Masque.masquer(couper(Masque.lisible(LigneConsole.premiereLigne(texte)).strip(), 1000));
     }
 
     private String remplacerPseudos(String texte) {
