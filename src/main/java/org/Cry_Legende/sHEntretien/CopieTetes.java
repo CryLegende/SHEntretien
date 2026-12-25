@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
 
 /**
  * Copie locale des têtes de HeadDatabase. Il retélécharge toute sa base à chaque démarrage, chez GitHub puis chez
- * minecraft-heads.com : les deux injoignables, il n'a plus une seule tête et les icônes des menus manquent jusqu'au
+ * minecraft-heads.com : les deux injoignables, il n'a plus une seule tête et la boutique de têtes reste vide jusqu'au
  * démarrage suivant. Il sait lire {@code local.database} quand GitHub ne répond pas, mais ne l'écrit jamais : c'est fait
  * ici, d'après les têtes qu'il vient de charger. GitHub répond : ce fichier ne sert pas, les têtes nouvelles arrivent
  * comme avant.
