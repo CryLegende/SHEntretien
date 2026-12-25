@@ -43,10 +43,6 @@ Un appel que le plugin entoure déjà d'un `catch`, un lien vers un plugin absen
 
 Quand un membre du staff recharge un plugin en jeu, les avertissements que ce plugin écrit en console pendant le rechargement (option mal écrite, valeur du mauvais genre, nom inconnu) lui sont montrés dans le chat. Permission `shentretien.admin.reglages`.
 
-## Copie locale des têtes
-
-HeadDatabase retélécharge toutes ses têtes à chaque démarrage, chez GitHub puis chez minecraft-heads.com. Les deux injoignables, il n'en a aucune et la boutique de têtes reste vide jusqu'au démarrage suivant. Il sait lire `plugins/HeadDatabase/local.database` quand GitHub ne répond pas, mais ne l'écrit jamais : SHEntretien le fait, `tetes.attendre-secondes` après chaque démarrage, d'après les têtes chargées. Une base à moitié chargée ne remplace jamais une copie complète. Quand GitHub répond, ce fichier ne sert pas.
-
 ## Alerte panne
 
 Quand une erreur **nouvelle** apparaît dans la console, le staff reçoit un seul message Discord. Rien n'est envoyé quand il n'y a rien de neuf : jamais de rapport régulier.

@@ -12,8 +12,6 @@
 # Compatibilité : quand la version du jeu ou un jar a changé, le code de nos plugins est lu pour dire lesquels appellent quelque chose
 #   qui n'existe plus dans le jeu, et à quel endroit. Sans ça, un évènement ou un objet rare plante des semaines après la mise à jour.
 # Réglages : un membre du staff qui recharge un plugin en jeu lit dans son chat ce que ce plugin dit de ses fichiers (option mal écrite…).
-# Copie locale des têtes : HeadDatabase retélécharge ses têtes à chaque démarrage. Une copie est gardée dans son dossier
-#   (local.database), qu'il lit tout seul quand GitHub ne répond pas : la boutique de têtes reste ouverte.
 # Alerte panne : une erreur nouvelle dans la console prévient le staff sur Discord, une seule fois. Rien n'est envoyé quand il
 #   n'y a rien de neuf. Les erreurs déjà vues sont gardées dans pannes.yml, écrit par le plugin.
 #
@@ -49,12 +47,6 @@ banque-iles:
   garder-heures: 24
   # Temps maximal de la purge à un démarrage, en secondes ; ce qui reste attend le démarrage suivant
   secondes-max: 15
-
-tetes:
-  # Garde une copie des têtes de HeadDatabase, refaite après chaque démarrage réussi. Sans lui, il ne se passe rien.
-  copie-locale: true
-  # Secondes d'attente une fois le serveur démarré, le temps qu'il charge ses têtes
-  attendre-secondes: 300
 
 versions:
   # Lecture des jars du dossier des plugins, faite par le serveur lui-même un moment après son démarrage. Elle dit
