@@ -25,7 +25,8 @@
 #   /shentretien pannes test        envoie un exemple sur Discord
 #   /shentretien reload             relit config.yml et messages.yml ; la purge suivante a lieu au prochain démarrage
 # Permissions : shentretien.admin (op) donne shentretien.admin.statut, .versions, .compat, .reglages (lire en jeu les fautes d'un fichier rechargé), .reload, .pannes (la liste et le détail),
-#   .pannes.ignorer et .pannes.test.
+#   .pannes.ignorer et .pannes.test. shentretien.equipe (op) marque l'équipe : une erreur provoquée par sa commande
+#   reste dans la liste, sans carte Discord.
 # ======================================================================== #
 
 garde-arret:
@@ -127,6 +128,30 @@ pannes:
   memoire-max: 2000
   # Erreurs montrées par /shentretien pannes
   lignes: 10
+  # Ces erreurs sont gardées dans la liste (/shentretien pannes) avec leur raison, sans carte Discord. La même erreur arrivée
+  # à un autre moment, pendant qu'un joueur joue, est signalée.
+  ecartes:
+    # Une erreur provoquée par une commande tapée à la console, ou par un joueur qui a la permission shentretien.equipe
+    commandes: true
+    # Pendant combien de secondes après la désactivation d'un plugin en cours de jeu (rechargement) les motifs
+    # arret-et-rechargement comptent ; 0 : seulement pendant l'arrêt du serveur
+    rechargement-secondes: 30
+    # Expressions régulières (comme ignores) sans carte pendant un arrêt du serveur ou un rechargement : ce sont les restes
+    # d'un plugin qu'on éteint. Toute autre erreur, comme une sauvegarde qui rate, est signalée
+    arret-et-rechargement:
+      - 'RejectedExecutionException'
+      - 'IllegalPluginAccessException'
+      - 'zip file closed'
+      - 'attempted to register task while disabled'
+      - 'NoClassDefFoundError'
+    # Toujours sans carte, quel que soit le moment : ce qui répond à une commande sans que le serveur le voie
+    lignes:
+      - 'whilst executing a spark command'
+    # Signalé quoi qu'il arrive : un plugin qui ne démarre pas reste en panne, même après une commande
+    toujours-signaler:
+      - 'occurred (\(in the plugin loader\) )?while enabling'
+      - 'Could not load (plugin )?'''
+
   # Bruits connus, jamais signalés ni gardés : expressions régulières, majuscules ou non, cherchées dans la ligne comme
   # logs/latest.log l'écrit (« [fil/ERROR]: [Plugin] message »), suivie de l'exception (« java.io.IOException: message »)
   ignores:

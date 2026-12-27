@@ -8,8 +8,10 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.plugin.Plugin;
 
 import java.io.IOException;
@@ -53,6 +55,10 @@ final class AlertePannes implements Listener {
     private final EcouteConsole ecoute;
     private final Thread fil;
     private volatile boolean arret;
+    /** La dernière commande tapée sur ce fil l'a été par un membre de l'équipe. */
+    private final ThreadLocal<Boolean> equipe = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    /** Fin du moment qui suit la désactivation d'un plugin en cours de jeu. */
+    private volatile long rechargementJusqua;
 
     // le reste ne sert qu'au fil de l'alerte
     private LecteurPannes.Plugins plugins = new LecteurPannes.Plugins(Map.of(), Map.of(), "");
@@ -74,6 +80,7 @@ final class AlertePannes implements Listener {
         this.fil = new Thread(this::vivre, "SHEntretien alerte panne");
         this.fil.setDaemon(true);
         this.ecoute = new EcouteConsole(file, fil.threadId(), reglages.nosPlugins());
+        this.ecoute.observer(this::moment);
     }
 
     /** Dès le chargement du plugin, avant l'activation des autres : leurs erreurs de démarrage comptent. */
@@ -123,6 +130,32 @@ final class AlertePannes implements Listener {
 
     long lignesPerdues() {
         return ecoute.perdues();
+    }
+
+    // ------------------------------------------------------------------ moment d'une ligne
+
+    /** Sur le fil qui écrit la ligne : sa pile et celle de l'exception disent si une commande tapée l'a provoquée. */
+    private Ecarts.Moment moment(Throwable erreur) {
+        boolean deLEquipe = equipe.get();
+        boolean commande = Ecarts.tapee(Thread.currentThread().getStackTrace(), deLEquipe);
+        Throwable t = erreur;
+        for (int i = 0; !commande && t != null && i < 16; t = t.getCause(), i++) {
+            commande = Ecarts.tapee(t.getStackTrace(), deLEquipe);
+        }
+        return new Ecarts.Moment(commande, Bukkit.getServer() != null && Bukkit.isStopping(),
+                System.currentTimeMillis() < rechargementJusqua);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void commandeTapee(PlayerCommandPreprocessEvent e) {
+        equipe.set(e.getPlayer().hasPermission("shentretien.equipe"));
+    }
+
+    @EventHandler
+    public void desactivation(PluginDisableEvent e) {
+        if (!Bukkit.isStopping()) {
+            rechargementJusqua = System.currentTimeMillis() + reglages.rechargement();
+        }
     }
 
     // ------------------------------------------------------------------ pseudos
@@ -200,7 +233,7 @@ final class AlertePannes implements Listener {
             pluginsLus = maintenant;
         }
         LecteurPannes.Lecture lecture = lecteur.lire(ligne, plugins);
-        if (lecture != null && pannes.noter(lecture, maintenant)) {
+        if (lecture != null && pannes.noter(lecture, maintenant, Ecarts.raison(ligne, reglages))) {
             ecrireVite = true;
         }
     }

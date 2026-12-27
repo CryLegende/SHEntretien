@@ -112,7 +112,7 @@ final class CommandePannes {
         variables.put("fois", AvisDiscord.fois(p.nombre, plugin::texte));
         variables.put("premiere", date(p.premiere));
         variables.put("derniere", date(p.derniere));
-        variables.put("etat", plugin.texte("pannes.etats." + (p.ignoree ? "ignoree" : p.dite ? "connue" : "nouvelle"), Map.of()));
+        variables.put("etat", plugin.texte("pannes.etats." + (p.ignoree ? "ignoree" : !p.ecartee.isEmpty() ? "ecartee-" + p.ecartee : p.dite ? "connue" : "nouvelle"), Map.of()));
         plugin.envoyer(s, cle, variables, Map.of("nom", p.nom(), "plugin", p.plugin, "ligne", p.ligne, "endroit", p.endroit,
                 "resume", p.exception.isEmpty() ? LecteurPannes.couper(p.ligne, 40) : p.exception));
     }

@@ -7,13 +7,18 @@ package org.Cry_Legende.sHEntretien;
  * @param niveau  WARN, ERROR ou FATAL
  * @param journal nom du journal : celui du plugin, « Minecraft », vide, ou une classe du serveur
  * @param erreur  l'exception écrite avec la ligne, null sans exception
+ * @param moment  l'état du serveur quand la ligne s'est écrite
  */
-record LigneConsole(String fil, String niveau, String journal, String message, Throwable erreur) {
+record LigneConsole(String fil, String niveau, String journal, String message, Throwable erreur, Ecarts.Moment moment) {
+
+    LigneConsole(String fil, String niveau, String journal, String message, Throwable erreur) {
+        this(fil, niveau, journal, message, erreur, Ecarts.Moment.ORDINAIRE);
+    }
 
     /** La même ligne, sans ses codes de couleur. */
     LigneConsole lisible() {
         String propre = message == null ? "" : Masque.lisible(message);
-        return propre.equals(message) ? this : new LigneConsole(fil, niveau, journal, propre, erreur);
+        return propre.equals(message) ? this : new LigneConsole(fil, niveau, journal, propre, erreur, moment);
     }
 
     /** La première ligne du message qui n'est pas vide. */

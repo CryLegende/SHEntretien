@@ -22,6 +22,8 @@ final class Panne {
     boolean dite;
     /** Le staff ne veut plus en entendre parler. */
     boolean ignoree;
+    /** Pourquoi elle reste sans carte ({@link Ecarts}), vide pour une erreur à signaler. */
+    String ecartee = "";
     /** Version du plugin quand elle a été dite (ou apprise). */
     String versionDite = "";
     /** Pourquoi une erreur déjà dite est à redire : « version », « silence », vide pour une erreur jamais vue. */
@@ -47,6 +49,7 @@ final class Panne {
         p.nombre = nombre;
         p.dite = dite;
         p.ignoree = ignoree;
+        p.ecartee = ecartee;
         p.versionDite = versionDite;
         p.revient = revient;
         p.revientDe = revientDe;

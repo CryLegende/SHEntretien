@@ -63,8 +63,19 @@ final class Pannes {
         pasAvant = maintenant + reglages.apresDemarrage();
     }
 
-    /** Compte une panne ; vrai si elle n'était pas connue. */
+    /** Compte une panne à signaler ; vrai si elle est nouvelle ou à redire. */
     synchronized boolean noter(LecteurPannes.Lecture l, long maintenant) {
+        return noter(l, maintenant, "");
+    }
+
+    /**
+     * Compte une panne.
+     *
+     * @param ecart pourquoi cette ligne reste sans carte ({@link Ecarts#raison}), vide sinon. Arrivée plus tard sans raison,
+     *              la même erreur part comme une nouvelle
+     * @return vrai si la mémoire est à écrire sans attendre
+     */
+    synchronized boolean noter(LecteurPannes.Lecture l, long maintenant, String ecart) {
         Panne p = connues.get(l.cle());
         if (p == null && l.autreCle() != null) {
             p = connues.get(l.autreCle());
@@ -74,15 +85,23 @@ final class Pannes {
             p = null;
         }
         boolean nouvelle = p == null;
-        boolean revenue = !nouvelle && revenir(p, l.origine().version(), maintenant);
+        boolean sortie = !nouvelle && ecart.isEmpty() && !p.ecartee.isEmpty();
+        if (sortie) {
+            p.ecartee = "";
+            if (!p.dite && !p.ignoree && premiereNouveaute == 0) {
+                premiereNouveaute = maintenant;
+            }
+        }
+        boolean revenue = !nouvelle && ecart.isEmpty() && revenir(p, l.origine().version(), maintenant);
         if (nouvelle) {
             p = new Panne(suivant++, l.cle(), maintenant);
             p.plugin = l.origine().plugin();
             p.exception = l.exception();
             p.ligne = l.texte();
+            p.ecartee = ecart;
             p.dite = apprend(maintenant);
             p.versionDite = p.dite ? l.origine().version() : "";
-            if (!p.dite && premiereNouveaute == 0) {
+            if (!p.dite && ecart.isEmpty() && premiereNouveaute == 0) {
                 premiereNouveaute = maintenant;
             }
         }
@@ -98,7 +117,7 @@ final class Pannes {
             connues.put(p.cle, p);
             borner();
         }
-        return nouvelle || revenue;
+        return nouvelle || revenue || sortie;
     }
 
     /** Une erreur déjà dite qui est de nouveau à dire. Pendant l'apprentissage, elle est seulement retenue. */
@@ -146,7 +165,7 @@ final class Pannes {
     private void borner() {
         if (connues.size() > reglages.memoireMax()) {
             connues.values().stream()
-                    .min(Comparator.comparing((Panne p) -> p.ignoree || !p.dite).thenComparingLong(p -> p.derniere))
+                    .min(Comparator.comparing((Panne p) -> p.ignoree || !p.dite && p.ecartee.isEmpty()).thenComparingLong(p -> p.derniere))
                     .ifPresent(p -> connues.remove(p.cle));
         }
     }
@@ -179,7 +198,7 @@ final class Pannes {
             return null;
         }
         // les jamais vues d'abord : ce sont elles qu'il faut lire quand le message déborde
-        List<Panne> nouvelles = connues.values().stream().filter(p -> !p.dite && !p.ignoree)
+        List<Panne> nouvelles = connues.values().stream().filter(p -> !p.dite && !p.ignoree && p.ecartee.isEmpty())
                 .sorted(Comparator.comparing((Panne p) -> !p.revient.isEmpty())).map(Panne::copie).toList();
         if (nouvelles.isEmpty()) {
             premiereNouveaute = 0;
@@ -259,7 +278,7 @@ final class Pannes {
     }
 
     private void attendre(Panne p) {
-        if (p.dite || p.ignoree) {
+        if (p.dite || p.ignoree || !p.ecartee.isEmpty()) {
             return;
         }
         if (p.revient.isEmpty()) {
@@ -313,6 +332,9 @@ final class Pannes {
             s.set("dite", p.dite);
             s.set("ignoree", p.ignoree);
             s.set("version-dite", p.versionDite);
+            if (!p.ecartee.isEmpty()) {
+                s.set("ecartee", p.ecartee);
+            }
             if (!p.revient.isEmpty()) {
                 s.set("revient", p.revient);
                 s.set("revient-de", p.revientDe);
@@ -353,6 +375,7 @@ final class Pannes {
             p.ignoree = s.getBoolean("ignoree", false);
             // un fichier écrit avant : la dernière version vue tient lieu de version dite
             p.versionDite = s.getString("version-dite", p.dite ? p.version : "");
+            p.ecartee = s.getString("ecartee", "");
             p.revient = s.getString("revient", "");
             p.revientDe = s.getString("revient-de", "");
             pannes.connues.put(p.cle, p);

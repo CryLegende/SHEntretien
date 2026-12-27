@@ -19,21 +19,20 @@ import java.util.regex.PatternSyntaxException;
  * @param intervalle     temps minimal entre deux messages
  * @param silenceJours   jours pleins sans une erreur après lesquels son retour est redit (0 : jamais)
  * @param regrouperRetours attente avant de redire les erreurs revenues, pour les réunir en un seul message
+ * @param ecarterCommandes une erreur pendant une commande tapée par l'équipe ne fait pas de carte
+ * @param rechargement     temps après la désactivation d'un plugin en jeu où les motifs de coupures comptent
+ * @param coupures         motifs sans carte pendant un arrêt ou un rechargement
+ * @param lignesEcartees   motifs toujours sans carte, mais gardés dans la liste
+ * @param toujoursDire     motifs signalés quoi qu'il arrive
  */
 record ReglagesPannes(boolean active, List<String> nosPlugins, long apprentissage, long oublier, long regrouper, long apresDemarrage,
                       long intervalle, int silenceJours, long regrouperRetours, int parMessage, int memoireMax, int lignes, List<Pattern> ignores,
-                      String webhook, String nom, String serveur) {
+                      String webhook, String nom, String serveur, boolean ecarterCommandes, long rechargement, List<Pattern> coupures,
+                      List<Pattern> lignesEcartees, List<Pattern> toujoursDire) {
 
     /** @param avertir reçoit une ligne pour chaque motif illisible, qui est laissé de côté */
     static ReglagesPannes lire(YamlConfiguration c, Consumer<String> avertir) {
-        List<Pattern> ignores = new ArrayList<>();
-        for (String motif : c.getStringList("pannes.ignores")) {
-            try {
-                ignores.add(Pattern.compile(motif, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.DOTALL));
-            } catch (PatternSyntaxException e) {
-                avertir.accept("pannes.ignores : « " + motif + " » n'est pas une expression régulière, laissée de côté (" + e.getDescription() + ")");
-            }
-        }
+        List<Pattern> ignores = motifs(c, "pannes.ignores", avertir);
         return new ReglagesPannes(c.getBoolean("pannes.active", true),
                 c.getStringList("pannes.nos-plugins").stream().filter(d -> !d.isBlank()).toList(),
                 duree(c, "pannes.apprentissage-heures", 24, Duration.ofHours(1)),
@@ -46,9 +45,26 @@ record ReglagesPannes(boolean active, List<String> nosPlugins, long apprentissag
                 Math.max(1, c.getInt("pannes.par-message", 8)),
                 Math.max(10, c.getInt("pannes.memoire-max", 2000)),
                 Math.max(1, c.getInt("pannes.lignes", 10)),
-                List.copyOf(ignores),
+                ignores,
                 c.getString("pannes.discord.webhook", ""), c.getString("pannes.discord.nom", "SkyHand"),
-                c.getString("pannes.discord.serveur", ""));
+                c.getString("pannes.discord.serveur", ""),
+                c.getBoolean("pannes.ecartes.commandes", true),
+                duree(c, "pannes.ecartes.rechargement-secondes", 30, Duration.ofSeconds(1)),
+                motifs(c, "pannes.ecartes.arret-et-rechargement", avertir),
+                motifs(c, "pannes.ecartes.lignes", avertir),
+                motifs(c, "pannes.ecartes.toujours-signaler", avertir));
+    }
+
+    private static List<Pattern> motifs(YamlConfiguration c, String cle, Consumer<String> avertir) {
+        List<Pattern> motifs = new ArrayList<>();
+        for (String motif : c.getStringList(cle)) {
+            try {
+                motifs.add(Pattern.compile(motif, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.DOTALL));
+            } catch (PatternSyntaxException e) {
+                avertir.accept(cle + " : « " + motif + " » n'est pas une expression régulière, laissée de côté (" + e.getDescription() + ")");
+            }
+        }
+        return List.copyOf(motifs);
     }
 
     private static long duree(YamlConfiguration c, String cle, int defaut, Duration unite) {

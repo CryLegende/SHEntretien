@@ -197,7 +197,7 @@ class PannesTest {
         Pannes.Avis avis = p.aDire(T0 + 60 * SECONDE);
         assertEquals(1, avis.nouvelles().size());
         String envoye = message(avis);
-        assertTrue(envoye.contains("Nouvelle erreur sur Opale"), envoye);
+        assertTrue(envoye.contains("À regarder sur Opale"), envoye);
         assertTrue(envoye.contains("**SHGuide 2.5.0** · 1 000 fois"), envoye);
         assertTrue(envoye.contains("NullPointerException: Cannot invoke"), envoye);
         assertTrue(envoye.contains("GuideMenu.ouvrir (GuideMenu.java:142)"), envoye);
@@ -216,7 +216,7 @@ class PannesTest {
         p.noter(lire("SHMoney", "Base de données injoignable", null), T0 + 30 * SECONDE);
         Pannes.Avis avis = p.aDire(T0 + 61 * SECONDE);
         assertEquals(List.of("SHGuide", "SHMoney"), avis.nouvelles().stream().map(x -> x.plugin).toList());
-        assertTrue(message(avis).contains("2 nouvelles erreurs sur Opale"));
+        assertTrue(message(avis).contains("2 points à regarder sur Opale"));
         p.dit(avis, true, T0 + 61 * SECONDE);
 
         p.noter(lire("SHMoney", "Autre chose", null), T0 + 2 * MINUTE);

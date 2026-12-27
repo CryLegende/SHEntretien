@@ -55,6 +55,7 @@ Quand une erreur **nouvelle** apparaît dans la console, le staff reçoit un seu
 - **Première mise en route** : tout ce qui arrive pendant `apprentissage-heures` est appris sans être signalé, et un seul message en donne le nombre à la fin.
 - **Jamais dans un message** : adresse IP, mot de passe, jeton, adresse mail, chemin et paramètres d'une adresse, ni ce qu'un joueur a tapé (derrière une commande, dans le chat, sur un panneau ou dans une fenêtre).
 - **Avalanche d'erreurs** : 4 096 lignes au plus attendent d'être lues, coupées à 4 000 caractères ; au-delà, elles sont seulement comptées (`/shentretien statut`).
+- **Gardées sans carte** (`pannes.ecartes`), avec leur raison dans `/shentretien pannes` : une erreur pendant une commande tapée à la console ou par un joueur qui a `shentretien.equipe` ; pendant l'arrêt du serveur ou dans les secondes qui suivent la désactivation d'un plugin, les restes connus d'un plugin qu'on éteint (`arret-et-rechargement`) ; les lignes de `lignes`. La même erreur arrivée en dehors de ces moments part comme une nouvelle. Un plugin qui ne démarre pas est toujours signalé (`toujours-signaler`). Une commande lancée par un plugin (récompense, tâche planifiée, menu) n'est pas une commande de l'équipe.
 - **Bruits connus** : `pannes.ignores` (expressions régulières) et `/shentretien pannes ignorer <n>`.
 
 Coût mesuré : rien sur une ligne INFO, 0,05 µs par erreur sur le fil qui l'écrit. Le fil de l'alerte y passe ensuite 9 µs pour une exception ou un message déjà vu, 60 µs pour un message qui change à chaque fois.
@@ -91,6 +92,7 @@ Coût mesuré : rien sur une ligne INFO, 0,05 µs par erreur sur le fil qui l'é
 | `shentretien.admin.pannes.ignorer` | `/shentretien pannes ignorer`. | `op` |
 | `shentretien.admin.pannes.test` | `/shentretien pannes test`. | `op` |
 | `shentretien.admin.reload` | `/shentretien reload`. | `op` |
+| `shentretien.equipe` | Membre de l'équipe : une erreur provoquée par sa commande ne fait pas de carte. À donner au groupe du staff le plus bas. | `op` |
 
 ## Configuration
 

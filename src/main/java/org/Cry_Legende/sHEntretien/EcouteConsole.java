@@ -12,6 +12,7 @@ import org.bukkit.Bukkit;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.function.Function;
 
 /**
  * Écoute de la console : les erreurs (ERROR, FATAL), les avertissements avec une exception et ceux des plugins surveillés
@@ -31,6 +32,8 @@ final class EcouteConsole extends AbstractAppender {
     /** Débuts de noms des plugins dont tous les avertissements comptent. */
     private volatile String[] surveilles;
     private boolean posee;
+    /** L'état du serveur au moment d'une ligne ; appelé sur le fil qui l'écrit. */
+    private volatile Function<Throwable, Ecarts.Moment> moment = erreur -> Ecarts.Moment.ORDINAIRE;
 
     EcouteConsole(BlockingQueue<LigneConsole> file, long filLecteur, List<String> surveilles) {
         super(NOM, null, null, true, Property.EMPTY_ARRAY);
@@ -38,6 +41,10 @@ final class EcouteConsole extends AbstractAppender {
         this.filLecteur = filLecteur;
         surveiller(surveilles);
         start();
+    }
+
+    void observer(Function<Throwable, Ecarts.Moment> lecture) {
+        this.moment = lecture;
     }
 
     void surveiller(List<String> debuts) {
@@ -80,7 +87,7 @@ final class EcouteConsole extends AbstractAppender {
         lues.increment();
         // le texte est pris tout de suite : log4j réutilise ses événements d'une ligne à l'autre
         String texte = e.getMessage().getFormattedMessage();
-        if (!file.offer(new LigneConsole(e.getThreadName(), e.getLevel().name(), journal, texte == null ? "" : LecteurPannes.couper(texte, LIGNE_MAX), erreur))) {
+        if (!file.offer(new LigneConsole(e.getThreadName(), e.getLevel().name(), journal, texte == null ? "" : LecteurPannes.couper(texte, LIGNE_MAX), erreur, moment.apply(erreur)))) {
             perdues.increment();
         }
     }

@@ -50,3 +50,7 @@ permissions:
   shentretien.admin.reload:
     description: Relire config.yml et messages.yml (/shentretien reload).
     default: op
+
+  shentretien.equipe:
+    description: "Membre de l'équipe : une erreur provoquée par sa commande reste dans la liste, sans carte Discord."
+    default: op
