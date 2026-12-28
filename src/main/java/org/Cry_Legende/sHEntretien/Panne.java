@@ -1,5 +1,7 @@
 package org.Cry_Legende.sHEntretien;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 
 /** Une erreur de la console déjà vue, telle que la mémoire la garde (pannes.yml). Ne se lit et ne se change que dans {@link Pannes}. */
@@ -24,6 +26,8 @@ final class Panne {
     boolean ignoree;
     /** Pourquoi elle reste sans carte ({@link Ecarts}), vide pour une erreur à signaler. */
     String ecartee = "";
+    /** Les dernières minutes où elle est arrivée, pour une erreur passagère ; ne survit pas à un redémarrage. */
+    final Deque<Long> passages = new ArrayDeque<>();
     /** Version du plugin quand elle a été dite (ou apprise). */
     String versionDite = "";
     /** Pourquoi une erreur déjà dite est à redire : « version », « silence », vide pour une erreur jamais vue. */

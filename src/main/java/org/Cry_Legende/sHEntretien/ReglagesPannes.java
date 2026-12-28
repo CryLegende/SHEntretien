@@ -24,11 +24,15 @@ import java.util.regex.PatternSyntaxException;
  * @param coupures         motifs sans carte pendant un arrêt ou un rechargement
  * @param lignesEcartees   motifs toujours sans carte, mais gardés dans la liste
  * @param toujoursDire     motifs signalés quoi qu'il arrive
+ * @param passageres       motifs des services extérieurs : une erreur n'est signalée que si elle revient
+ * @param passageresFois   minutes différentes où elle doit être arrivée pour être signalée
+ * @param passageresDuree  temps pendant lequel ces minutes sont comptées
  */
 record ReglagesPannes(boolean active, List<String> nosPlugins, long apprentissage, long oublier, long regrouper, long apresDemarrage,
                       long intervalle, int silenceJours, long regrouperRetours, int parMessage, int memoireMax, int lignes, List<Pattern> ignores,
                       String webhook, String nom, String serveur, boolean ecarterCommandes, long rechargement, List<Pattern> coupures,
-                      List<Pattern> lignesEcartees, List<Pattern> toujoursDire) {
+                      List<Pattern> lignesEcartees, List<Pattern> toujoursDire, List<Pattern> passageres, int passageresFois,
+                      long passageresDuree) {
 
     /** @param avertir reçoit une ligne pour chaque motif illisible, qui est laissé de côté */
     static ReglagesPannes lire(YamlConfiguration c, Consumer<String> avertir) {
@@ -52,7 +56,10 @@ record ReglagesPannes(boolean active, List<String> nosPlugins, long apprentissag
                 duree(c, "pannes.ecartes.rechargement-secondes", 30, Duration.ofSeconds(1)),
                 motifs(c, "pannes.ecartes.arret-et-rechargement", avertir),
                 motifs(c, "pannes.ecartes.lignes", avertir),
-                motifs(c, "pannes.ecartes.toujours-signaler", avertir));
+                motifs(c, "pannes.ecartes.toujours-signaler", avertir),
+                motifs(c, "pannes.passageres.lignes", avertir),
+                Math.max(1, c.getInt("pannes.passageres.fois", 5)),
+                duree(c, "pannes.passageres.minutes", 60, Duration.ofMinutes(1)));
     }
 
     private static List<Pattern> motifs(YamlConfiguration c, String cle, Consumer<String> avertir) {

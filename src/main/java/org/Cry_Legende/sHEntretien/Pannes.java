@@ -30,6 +30,8 @@ final class Pannes {
     record Avis(List<Panne> nouvelles, int apprises) {
     }
 
+    private static final long MINUTE = 60_000;
+
     private volatile ReglagesPannes reglages;
     /** Par clé, dans l'ordre d'arrivée. */
     private final Map<String, Panne> connues = new LinkedHashMap<>();
@@ -72,7 +74,7 @@ final class Pannes {
      * Compte une panne.
      *
      * @param ecart pourquoi cette ligne reste sans carte ({@link Ecarts#raison}), vide sinon. Arrivée plus tard sans raison,
-     *              la même erreur part comme une nouvelle
+     *              la même erreur part comme une nouvelle. Une erreur passagère qui insiste perd sa raison
      * @return vrai si la mémoire est à écrire sans attendre
      */
     synchronized boolean noter(LecteurPannes.Lecture l, long maintenant, String ecart) {
@@ -85,6 +87,12 @@ final class Pannes {
             p = null;
         }
         boolean nouvelle = p == null;
+        if (nouvelle) {
+            p = new Panne(suivant++, l.cle(), maintenant);
+        }
+        if (ecart.equals(Ecarts.PASSAGERE) && insiste(p, maintenant)) {
+            ecart = "";
+        }
         boolean sortie = !nouvelle && ecart.isEmpty() && !p.ecartee.isEmpty();
         if (sortie) {
             p.ecartee = "";
@@ -94,7 +102,6 @@ final class Pannes {
         }
         boolean revenue = !nouvelle && ecart.isEmpty() && revenir(p, l.origine().version(), maintenant);
         if (nouvelle) {
-            p = new Panne(suivant++, l.cle(), maintenant);
             p.plugin = l.origine().plugin();
             p.exception = l.exception();
             p.ligne = l.texte();
@@ -118,6 +125,15 @@ final class Pannes {
             borner();
         }
         return nouvelle || revenue || sortie;
+    }
+
+    /** Un service extérieur ne répond toujours pas : l'erreur est arrivée à assez de minutes différentes (pannes.passageres). */
+    private boolean insiste(Panne p, long maintenant) {
+        p.passages.removeIf(instant -> instant <= maintenant - reglages.passageresDuree());
+        if (p.passages.isEmpty() || maintenant - p.passages.getLast() >= MINUTE) {
+            p.passages.add(maintenant);
+        }
+        return p.passages.size() >= reglages.passageresFois();
     }
 
     /** Une erreur déjà dite qui est de nouveau à dire. Pendant l'apprentissage, elle est seulement retenue. */

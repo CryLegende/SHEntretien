@@ -119,4 +119,61 @@ class EcartsTest {
         assertNull(relue.aDire(T0 + 300 * MINUTE), "déjà dite : un arrêt ne la redit pas");
         assertEquals("", relue.numero(1).ecartee);
     }
+
+    private static final String AZLINK = "Failed to refresh vote data: com.azuriom.azlink.common.http.client.HttpStatusException: Unexpected HTTP error 502";
+
+    @Test
+    @DisplayName("un service extérieur muet un instant reste sans carte, une vraie panne de nos plugins ou de la base non")
+    void servicesExterieurs() {
+        assertEquals(Ecarts.PASSAGERE, raison("AzLink", AZLINK, null, Ecarts.Moment.ORDINAIRE));
+        assertEquals(Ecarts.PASSAGERE, raison("SHSkins", "Textures illisibles", new RuntimeException(new java.net.SocketTimeoutException("Read timed out")),
+                Ecarts.Moment.ORDINAIRE));
+        assertEquals(Ecarts.PASSAGERE, raison("SHDiscord", "Liaison avec le bot perdue : fermée par le bot (code 1006). Nouvelles tentatives en "
+                + "arrière-plan, sans autre message avant le rétablissement.", null, Ecarts.Moment.ORDINAIRE));
+        assertEquals("", raison("SHMoney", "HikariPool-1 - Connection is not available, request timed out after 30000ms", null, Ecarts.Moment.ORDINAIRE));
+        assertEquals("", raison("SHCrates", "Lot tokens500 : commande inconnue, elle n'a rien donné", null, Ecarts.Moment.ORDINAIRE));
+        assertEquals("", raison("", "Error occurred while enabling AzLink v1.3.13", new RuntimeException("Unexpected HTTP error 502"),
+                Ecarts.Moment.ORDINAIRE), "un plugin qui ne démarre pas part toujours");
+    }
+
+    private static Pannes memoire() {
+        Pannes p = new Pannes(reglages(), T0);
+        p.demarre(T0 - 60 * MINUTE);
+        return p;
+    }
+
+    @Test
+    @DisplayName("une erreur passagère part quand elle est arrivée à cinq minutes différentes en une heure, une seule fois")
+    void passagereQuiInsiste() {
+        Pannes p = memoire();
+        for (int i = 0; i < 50; i++) {
+            p.noter(lecture(), T0 + i * 100, Ecarts.PASSAGERE);
+        }
+        assertNull(p.aDire(T0 + 10 * MINUTE), "cinquante lignes dans la même minute ne font qu'une coupure");
+        assertEquals(Ecarts.PASSAGERE, p.numero(1).ecartee);
+        for (int i = 1; i <= 3; i++) {
+            p.noter(lecture(), T0 + i * MINUTE, Ecarts.PASSAGERE);
+        }
+        assertNull(p.aDire(T0 + 10 * MINUTE));
+        assertTrue(p.noter(lecture(), T0 + 4 * MINUTE, Ecarts.PASSAGERE));
+        assertEquals("", p.numero(1).ecartee);
+        Pannes.Avis avis = p.aDire(T0 + 10 * MINUTE);
+        assertNotNull(avis);
+        p.dit(avis, true, T0 + 10 * MINUTE);
+        for (int i = 11; i < 40; i++) {
+            p.noter(lecture(), T0 + i * MINUTE, Ecarts.PASSAGERE);
+        }
+        assertNull(p.aDire(T0 + 60 * MINUTE), "déjà dite");
+    }
+
+    @Test
+    @DisplayName("une coupure par quart d'heure ou par jour ne fait jamais de carte")
+    void passagereRare() {
+        Pannes p = memoire();
+        for (int i = 0; i < 40; i++) {
+            p.noter(lecture(), T0 + i * 15 * MINUTE, Ecarts.PASSAGERE);
+        }
+        assertNull(p.aDire(T0 + 40 * 15 * MINUTE));
+        assertEquals(40, p.numero(1).nombre);
+    }
 }

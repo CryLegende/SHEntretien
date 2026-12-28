@@ -5,7 +5,7 @@ import java.util.regex.Pattern;
 
 /**
  * Ce qui fait qu'une ligne de console ne vaut pas une carte Discord : elle est provoquée par une commande de l'équipe, par
- * l'arrêt du serveur ou par un rechargement. La ligne n'est pas perdue : pannes.yml la garde avec sa raison, et la même
+ * l'arrêt du serveur ou par un rechargement, ou un service extérieur n'a pas répondu une fois. La ligne n'est pas perdue : pannes.yml la garde avec sa raison, et la même
  * erreur arrivée en dehors de ces moments part comme une erreur nouvelle.
  */
 final class Ecarts {
@@ -14,6 +14,8 @@ final class Ecarts {
     static final String ARRET = "arret";
     static final String RECHARGEMENT = "rechargement";
     static final String CONNU = "connu";
+    /** Un service extérieur n'a pas répondu : sans carte tant que l'erreur ne revient pas ({@link Pannes#noter}). */
+    static final String PASSAGERE = "passagere";
 
     private static final String CONSOLE = "net.minecraft.server.dedicated.DedicatedServer";
     private static final String JOUEUR = "net.minecraft.server.network.ServerGamePacketListenerImpl";
@@ -54,7 +56,7 @@ final class Ecarts {
     /** Pourquoi cette ligne reste sans carte, « » pour une ligne à signaler. */
     static String raison(LigneConsole l, ReglagesPannes r) {
         Ecarts.Moment m = l.moment();
-        if (!m.commande() && !m.arret() && !m.rechargement() && r.lignesEcartees().isEmpty()) {
+        if (!m.commande() && !m.arret() && !m.rechargement() && r.lignesEcartees().isEmpty() && r.passageres().isEmpty()) {
             return "";
         }
         String texte = texte(l);
@@ -69,6 +71,9 @@ final class Ecarts {
         }
         if ((m.arret() || m.rechargement()) && trouve(r.coupures(), texte)) {
             return m.arret() ? ARRET : RECHARGEMENT;
+        }
+        if (trouve(r.passageres(), texte)) {
+            return PASSAGERE;
         }
         return "";
     }

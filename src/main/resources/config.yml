@@ -152,6 +152,20 @@ pannes:
       - 'occurred (\(in the plugin loader\) )?while enabling'
       - 'Could not load (plugin )?'''
 
+  # Un service extérieur (site, Discord, Mojang...) qui ne répond pas une fois se rattrape tout seul au coup suivant. Ces
+  # erreurs sont gardées dans la liste avec leur raison, et ne sont signalées que si elles insistent.
+  passageres:
+    # Expressions régulières (comme ignores)
+    lignes:
+      - '\bHTTP\b\D{0,30}\b5\d\d\b'
+      - '\b(code|status|statut)\b\D{0,10}\b5\d\d\b'
+      - '(Socket|Http|HttpConnect)TimeoutException|UnknownHostException|NoRouteToHostException'
+      - 'Liaison avec le bot perdue'
+    # Nombre de minutes différentes où l'erreur doit être arrivée pour être signalée...
+    fois: 5
+    # ... pendant ce temps, en minutes
+    minutes: 60
+
   # Bruits connus, jamais signalés ni gardés : expressions régulières, majuscules ou non, cherchées dans la ligne comme
   # logs/latest.log l'écrit (« [fil/ERROR]: [Plugin] message »), suivie de l'exception (« java.io.IOException: message »)
   ignores:
