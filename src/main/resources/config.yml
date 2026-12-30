@@ -15,7 +15,13 @@
 # Alerte panne : une erreur nouvelle dans la console prévient le staff sur Discord, une seule fois. Rien n'est envoyé quand il
 #   n'y a rien de neuf. Les erreurs déjà vues sont gardées dans pannes.yml, écrit par le plugin.
 #
+# Catalogue : la liste de tous les réglages de tous les plugins installés, avec leur valeur, leur sens et la façon de les appliquer, la
+#   documentation du staff et les commandes. L'équipe y cherche avec /shentretien chercher, les IA (Jake, SHGuard, Claude Code) par
+#   acces-ia. Il se refait tout seul quand un fichier ou un plugin change.
+#
 # Commandes (console comprise) :
+#   /shentretien chercher <mots>    les réglages, pages et commandes qui parlent de ces mots, dans tous les plugins
+#   /shentretien lire <référence>   un réglage trouvé : sa valeur, son sens, ce que l'équipe y a changé, comment l'appliquer
 #   /shentretien statut             ce que la purge a fait au démarrage, état de la garde d'arrêt et des versions
 #   /shentretien versions [version] refait la lecture des jars, pour la version du serveur ou celle demandée
 #   /shentretien compat             refait le contrôle de compatibilité de nos plugins avec la version du serveur
@@ -24,7 +30,7 @@
 #   /shentretien pannes ignorer <n> ne plus jamais la signaler ; la même commande la surveille de nouveau
 #   /shentretien pannes test        envoie un exemple sur Discord
 #   /shentretien reload             relit config.yml et messages.yml ; la purge suivante a lieu au prochain démarrage
-# Permissions : shentretien.admin (op) donne shentretien.admin.statut, .versions, .compat, .reglages (lire en jeu les fautes d'un fichier rechargé), .reload, .pannes (la liste et le détail),
+# Permissions : shentretien.admin (op) donne shentretien.admin.chercher, .lire, .statut, .versions, .compat, .reglages (lire en jeu les fautes d'un fichier rechargé), .reload, .pannes (la liste et le détail),
 #   .pannes.ignorer et .pannes.test. shentretien.equipe (op) marque l'équipe : une erreur provoquée par sa commande
 #   reste dans la liste, sans carte Discord.
 # ======================================================================== #
@@ -90,7 +96,6 @@ compat:
     - SH
     - EasyIslandNPC
     - EasyAdminEvents
-    - EliteGenerator
     - BlockDisplayCreator
   # Lignes montrées au plus, en console et en jeu
   lignes-max: 15
@@ -104,7 +109,6 @@ pannes:
   nos-plugins:
     - SH
     - EasyIslandNPC
-    - EliteGenerator
     - BlockDisplayCreator
   # À la première mise en route, tout ce qui arrive pendant ces heures est appris sans être signalé ; à la fin, un seul
   # message en donne le nombre. 0 : tout compte dès le départ
@@ -191,3 +195,162 @@ pannes:
     nom: "SkyHand"
     # Nom du serveur dans le message ; vide = celui du dossier du serveur
     serveur: ""
+
+catalogue:
+  # Tient à jour la liste de tous les réglages, hors des fils du jeu. Aucun mot de passe, clé ni adresse IP n'y entre
+  active: false
+  # Nom de ce serveur ; vide = celui de son dossier
+  serveur: ""
+  # Autres serveurs de la même machine dont les réglages sont lus aussi : « nom dossier », le dossier des plugins compté depuis celui de
+  # ce serveur (« lobby ../lobby/plugins »)
+  voisins: []
+  # Attente après le démarrage, puis temps entre deux regards sur les fichiers, en secondes
+  attendre-secondes: 45
+  regarder-secondes: 30
+  # Fichiers lus : .yml, .yaml, .json et .properties des plugins qui ont un jar, jusqu'à cette taille
+  fichier-max-ko: 512
+  # Dossiers jamais lus, à toute profondeur : données des joueurs, journaux, sauvegardes. « * » remplace n'importe quels caractères
+  dossiers-exclus:
+    - "data*"
+    - donnees
+    - "*backup*"
+    - playerdata
+    - userdata
+    - players
+    - users
+    - users_npcs
+    - storage
+    - past-resets
+    - logs
+    - cache
+    - libs
+    - reprise
+    - SHLogs
+  # Fichiers jamais lus, chemins depuis le dossier des plugins : « * » dans un nom, « ** » pour des sous-dossiers, « ! » devant une exception
+  fichiers-exclus:
+    # Noms des objets du jeu, refaits par les plugins
+    - "**/noms*.yml"
+    - "**/icones.yml"
+    # Ce que les plugins écrivent eux-mêmes : joueurs, scores, compteurs, bilans
+    - "**/*data.yml"
+    - "**/*data.json"
+    - "**/*joueurs.yml"
+    - "**/users.yml"
+    - "**/wins.yml"
+    - "**/scores.yml"
+    - "**/records.yml"
+    - "**/violations.yml"
+    - "**/purchases.yml"
+    - "**/stats.yml"
+    - "**/compteurs.yml"
+    - "**/usage.yml"
+    - "**/etat.yml"
+    - "**/donnees.yml"
+    - "**/pannes.yml"
+    - "**/preferences.json"
+    - "**/dernier-*.yml"
+    - "**/*historique.yml"
+    - "!**/menus/historique.yml"
+    - "**/prets/**"
+    - "**/remplaces/**"
+    - "**/rapports/**"
+    - "SHEvenements/evenements/*/gains.yml"
+    - "shguard/jake/**"
+    - "shguard/*.json"
+  # Fichiers montrés après les autres : exemples, dictionnaires, copies. Une page de la documentation s'écrit « doc/adresse »
+  second-plan:
+    - "**/custom-blocks/**"
+    - "**/modeles-bdc/**"
+    - "**/translations/**"
+    - "**/assets/**"
+    - "**/exemples/**"
+    - "**/*back*"
+    - "**/*back*/**"
+    - "**/*_old*"
+    - "**/custom-names*.yml"
+    - "**/dictionnaire.yml"
+    - "**/materials.yml"
+    - "**/block-values/**"
+    - "SHEvenements/evenements/*/fichiers/**"
+    - "doc/journal-changements"
+    - "doc/arrive-tout-seul"
+  # Une réponse que Jake peut redire à un joueur ne montre jamais un fichier ni un réglage dont le nom contient un de ces mots (sans accent)
+  tus-aux-joueurs:
+    - secret
+    - chance
+    - poids
+    - weight
+    - probabilit
+    - probability
+  # Le nom français de chaque objet du jeu (« water_bucket » : Seau d'eau), pour trouver un réglage qui l'écrit en anglais. Ce fichier est
+  # cherché dans le dossier de chaque plugin, le plus récent sert. Vide : sans lui
+  noms-du-jeu: assets/noms.yml
+  # Le mot du jeu, puis les autres façons de le dire, français ou anglais : chercher l'un trouve l'autre
+  synonymes:
+    shcoins: "argent, thune, thunes, money, coin, coins, fric, monnaie"
+    exp: "xp, experience"
+    ile: "is, island, iles"
+    generateur: "gen, gens, generator"
+    spawner: "spawners, sapwner, spawneur"
+    shop: "boutique, magasin, shopj"
+    auction: "hdv, ah, auctions, enchere, encheres"
+    grade: "vip, rank, grades"
+    metier: "job, jobs, metiers"
+    quete: "quest, quests, mission, missions, quetes"
+    teleport: "tp, tpa, teleporter, teleportation"
+    vol: "fly, voler"
+    inventaire: "inv, inventory, invsee"
+    permission: "perm, perms, droits, permissions"
+    decoration: "deco, decos, decorations"
+    compagnon: "pet, pets, mascotte, compagnons, companion"
+    entonnoir: "hopper, hoppers, entonnoirs"
+    balise: "beacon, bacon"
+    raccommodage: "mending, racommodage"
+    eclat: "shard, shards, eclats"
+    classement: "ftop, leaderboard, leaderboards, tops, top"
+    staff: "modo, modos, moderateur, admin, equipe"
+    reparation: "durabilite, reparer, repair"
+    enchantement: "enchant, enchants, enchante, enchantements"
+    worldedit: "we"
+    vote: "votes, voter"
+    box: "crate, crates, caisse, caisses"
+    cle: "key, keys, cles"
+    combat: "pvp"
+    monstre: "mob, mobs, monstres, creature, creatures"
+    coffre: "chest, chests, coffres"
+    collecteur: "collector, collecteurs"
+    limite: "limit, limits, max, maximum, limites, plafond"
+    prix: "price, cost, cout, coute, tarif"
+    delai: "cooldown, attente, cooldowns, delay"
+    amelioration: "upgrade, upgrades, ameliorations"
+    vente: "sell, vendre, ventes"
+    achat: "buy, acheter, achats"
+    enclume: "anvil"
+    houe: "hoe, houes"
+    pioche: "pickaxe"
+    hache: "axe"
+    epee: "sword"
+    peche: "fishing, pecher"
+    four: "furnace, fours"
+    recompense: "reward, rewards, recompenses, gain, gains"
+    message: "messages, texte, textes, text"
+    son: "sound, sounds, sons"
+    distance: "radius, rayon, range, portee"
+    culture: "crop, crops, cultures"
+  # La documentation du staff, lue dans la base du site : le sens des options et le rôle de chaque plugin en viennent. Vide : sans elle.
+  # Un compte de la base qui ne peut que lire cette table suffit
+  documentation:
+    hote: localhost
+    port: 3306
+    base: ""
+    utilisateur: ""
+    mot-de-passe: ""
+    table: skyhanddocs_pages
+    relire-minutes: 10
+
+acces-ia:
+  # Port où les IA de cette machine posent leurs questions au catalogue. Seule la machine elle-même y a accès (127.0.0.1), avec la clé, et
+  # en lecture seule. 0 : aucun
+  port: 0
+  # Écrite par le plugin à la première ouverture. Effacée, une autre est faite au rechargement
+  cle: ""

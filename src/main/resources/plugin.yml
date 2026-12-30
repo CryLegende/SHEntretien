@@ -3,7 +3,7 @@ version: '${project.version}'
 main: org.Cry_Legende.sHEntretien.SHEntretien
 api-version: '1.21'
 author: Cry_Legende
-description: "Entretien du serveur fait par le serveur lui-même : garde d'arrêt, purge du journal de la banque des îles, lecture des versions des plugins et alerte panne."
+description: "Entretien du serveur fait par le serveur lui-même : garde d'arrêt, purge du journal de la banque des îles, lecture des versions des plugins, alerte panne et catalogue de tous les réglages."
 # Chargé avant SuperiorSkyblock2 : la purge du journal de la banque des îles se fait avant que SuperiorSkyblock2 n'ouvre
 # sa base.
 loadbefore: [SuperiorSkyblock2]
@@ -11,13 +11,15 @@ loadbefore: [SuperiorSkyblock2]
 commands:
   shentretien:
     description: Administration de SHEntretien.
-    usage: /<command> <statut|versions|compat|pannes|reload>
+    usage: /<command> <chercher|lire|statut|versions|compat|pannes|reload>
 
 permissions:
   shentretien.admin:
-    description: Toutes les sous-commandes de /shentretien (statut, versions, compat, pannes, reload).
+    description: Toutes les sous-commandes de /shentretien (chercher, lire, statut, versions, compat, pannes, reload).
     default: op
     children:
+      shentretien.admin.chercher: true
+      shentretien.admin.lire: true
       shentretien.admin.statut: true
       shentretien.admin.versions: true
       shentretien.admin.compat: true
@@ -26,6 +28,12 @@ permissions:
       shentretien.admin.pannes.ignorer: true
       shentretien.admin.pannes.test: true
       shentretien.admin.reload: true
+  shentretien.admin.chercher:
+    description: Chercher un réglage dans tous les plugins (/shentretien chercher <mots>).
+    default: op
+  shentretien.admin.lire:
+    description: Lire un réglage trouvé, son sens et la façon de l'appliquer (/shentretien lire <référence>).
+    default: op
   shentretien.admin.statut:
     description: Ce que l'entretien a fait au démarrage et l'état de la garde d'arrêt (/shentretien statut).
     default: op

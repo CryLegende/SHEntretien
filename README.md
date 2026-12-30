@@ -4,7 +4,7 @@
 
 # SHEntretien
 
-*Entretien du serveur fait par le serveur lui-même : garde d'arrêt, purge du journal de la banque des îles, versions des plugins et alerte panne.*
+*Entretien du serveur fait par le serveur lui-même : garde d'arrêt, purge du journal de la banque des îles, versions des plugins, alerte panne et catalogue de tous les réglages.*
 
 <img src="https://img.shields.io/badge/Paper-26.4-f2a900?style=for-the-badge" alt="Paper 26.4"> <img src="https://img.shields.io/badge/Java-25-e76f00?style=for-the-badge" alt="Java 25"> <img src="https://img.shields.io/badge/SkyHand-Opale-3aa655?style=for-the-badge" alt="SkyHand Opale">
 
@@ -16,7 +16,7 @@
 
 L'entretien du serveur se fait à l'intérieur du serveur, sans tâche planifiée autour de lui : copier le dossier du serveur sur une autre machine suffit pour le garder.
 
-Utilisé sur : **Opale** (tout), **lobby** et **login** (garde d'arrêt et alerte panne ; `banque-iles.active` et `versions.active` à `false`).
+Utilisé sur : **Opale** (tout), **lobby** et **login** (garde d'arrêt et alerte panne ; `banque-iles.active` et `versions.active` à `false`). Le catalogue des réglages est tenu par Opale, qui lit aussi les fichiers du lobby, du login et du proxy.
 
 ## Garde d'arrêt
 
@@ -61,15 +61,30 @@ Quand une erreur **nouvelle** apparaît dans la console, le staff reçoit un seu
 
 Coût mesuré : rien sur une ligne INFO, 0,05 µs par erreur sur le fil qui l'écrit. Le fil de l'alerte y passe ensuite 9 µs pour une exception ou un message déjà vu, 60 µs pour un message qui change à chaque fois.
 
+## Catalogue des réglages
+
+Tout ce que le serveur sait de lui-même, cherchable en quelques millisecondes : chaque réglage de chaque plugin avec sa valeur et son sens, la documentation du staff et les commandes. L'équipe y cherche en jeu, les IA (Jake par SHGuard, Claude Code) par un accès réservé à la machine.
+
+- **Rien à déclarer.** Le plugin regarde le dossier des plugins toutes les `catalogue.regarder-secondes` (30) : un plugin ajouté y entre avec ses réglages et ses commandes, un plugin dont le jar est retiré en sort, même s'il laisse son dossier. Seuls les fichiers changés sont relus.
+- **Ce qui est lu** : les `.yml`, `.yaml`, `.json` et `.properties` des plugins qui ont un jar. Des textes livrés en plusieurs langues comptent une fois, en français, sinon en anglais. Les données des joueurs sont écartées : dossiers et fichiers de `dossiers-exclus` et `fichiers-exclus`, fichier nommé par un UUID ou qui en est plein. Un fichier que son plugin change sans arrêt passe après les autres et n'est indexé que toutes les dix minutes ; ce qui s'en lit est toujours du moment.
+- **D'où vient le sens d'un réglage** : ses commentaires, l'en-tête du fichier et les tableaux de la documentation (`catalogue.documentation`, lue dans la base du site). La lecture donne aussi ce que l'équipe a changé par rapport au fichier du jar, et la commande qui applique un changement.
+- **La recherche** connaît le pluriel, les synonymes de `synonymes` (« thune », « gen »), une faute de frappe, et le nom français des objets du jeu : « seau d'eau » trouve `water_bucket`.
+- **Aucun secret n'en sort** : mots de passe, clés, jetons, webhooks et adresses IP sont masqués d'après leur nom et leur forme, quel que soit le plugin. Une réponse faite pour un joueur tait en plus tout fichier ou réglage dont le nom contient un mot de `tus-aux-joueurs` (secret, chance, poids…).
+- **Une référence** s'écrit `Plugin/fichier.yml#chemin.du.reglage`, `Plugin` seul (son rôle, ses fichiers, ses commandes), `doc:page#Titre` ou `commande:/nom` ; celle d'un serveur de `voisins` commence par son nom (`lobby:SHTab/config.yml#…`).
+- **Accès des IA** (`acces-ia`) : `POST http://127.0.0.1:<port>/chercher` et `/lire`, en JSON, avec l'en-tête `Authorization: Bearer <clé>`. Seule la machine y a accès, en lecture seule. La clé est tirée au hasard et écrite dans `config.yml` à la première ouverture. `port: 0` ferme l'accès.
+- **Coût** : tout se passe sur un fil à part, le fil du jeu ne donne que la table des commandes. Environ 50 Mo pour 230 plugins de quatre serveurs, une demi-minute de lecture étalée après le démarrage, puis 0,15 s par regard.
+
 ## Dépendances
 
-- Aucune. Le pilote SQLite et log4j sont ceux du serveur.
+- Aucune. Les pilotes SQLite et MySQL et log4j sont ceux du serveur.
 
 ## Commandes
 
 | Commande | Alias | Description | Permission |
 |---|---|---|---|
-| `/shentretien statut` | — | Ce que la purge a fait au démarrage, l'état de la garde d'arrêt, des versions et de l'alerte panne. | `shentretien.admin.statut` |
+| `/shentretien chercher <mots>` | — | Les réglages, pages de la documentation et commandes qui parlent de ces mots, dans tous les plugins. Un clic lit le réglage. | `shentretien.admin.chercher` |
+| `/shentretien lire <référence>` | — | Un réglage trouvé : ce qui est écrit, son sens, ce que l'équipe y a changé, comment l'appliquer. Un nom de plugin seul donne sa fiche. | `shentretien.admin.lire` |
+| `/shentretien statut` | — | Ce que la purge a fait au démarrage, l'état de la garde d'arrêt, des versions, de l'alerte panne et du catalogue. | `shentretien.admin.statut` |
 | `/shentretien versions [version]` | — | Lit les jars et dit quels plugins demandent une mise à jour, pour la version du serveur ou celle demandée. | `shentretien.admin.versions` |
 | `/shentretien compat` | — | Refait le contrôle de compatibilité : ce que nos plugins appellent et qui n'existe plus dans cette version du jeu. | `shentretien.admin.compat` |
 | `/shentretien pannes` | — | Les dernières erreurs de la console, avec leur numéro (détail au survol et au clic). | `shentretien.admin.pannes` |
@@ -85,6 +100,8 @@ Coût mesuré : rien sur une ligne INFO, 0,05 µs par erreur sur le fil qui l'é
 | Permission | Description | Par défaut |
 |---|---|---|
 | `shentretien.admin` | Toute l'administration (parent des permissions suivantes). | `op` |
+| `shentretien.admin.chercher` | `/shentretien chercher`. | `op` |
+| `shentretien.admin.lire` | `/shentretien lire`. | `op` |
 | `shentretien.admin.statut` | `/shentretien statut`. | `op` |
 | `shentretien.admin.versions` | `/shentretien versions`. | `op` |
 | `shentretien.admin.compat` | `/shentretien compat`. | `op` |
@@ -101,7 +118,7 @@ Fichiers par défaut, avec des valeurs d'exemple. Cliquez sur un fichier pour l'
 
 <pre>
 plugins/SHEntretien/
-├── <a href="src/main/resources/config.yml">config.yml</a>     garde d'arrêt, purge du journal de la banque des îles, versions, alerte panne
+├── <a href="src/main/resources/config.yml">config.yml</a>     garde d'arrêt, purge du journal de la banque des îles, versions, alerte panne, catalogue, accès des IA
 ├── <a href="src/main/resources/messages.yml">messages.yml</a>   textes de /shentretien et des messages Discord de l'alerte panne
 ├── compat.txt     versions déjà contrôlées, écrit par le plugin (le supprimer refait le contrôle au démarrage)
 └── pannes.yml     les erreurs déjà vues, écrit par le plugin (le supprimer fait recommencer l'apprentissage)
@@ -120,6 +137,8 @@ mvn clean package
 Le pom parent et les classes communes viennent de [SHSocle](https://github.com/CryLegende/SHSocle) : `mvn install` dans son dossier avant la première compilation.
 
 Le jar est généré dans `target/`.
+
+Le catalogue s'essaie sans serveur, sur un vrai dossier `plugins/` : `EssaiCatalogue` (dossier des tests) cherche, lit, compte et mesure.
 
 ---
 

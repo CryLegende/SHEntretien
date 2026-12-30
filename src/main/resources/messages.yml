@@ -13,6 +13,37 @@ garde-active: "&7&l« &e&lSH &8&l» &7Garde d'arrêt &aactive&7, la JVM est coup
 garde-eteinte: "&7&l« &e&lSH &8&l» &7Garde d'arrêt &céteinte&7."
 purge: "&7&l« &e&lSH &8&l» &7Journal de la banque des îles au démarrage &8• &7{bilan}"
 
+# --- Catalogue des réglages (/shentretien chercher et /shentretien lire) ---
+# {mots} = ce qui est cherché, {nombre} = réponses trouvées, {reference} = l'endroit d'un réglage (Plugin/fichier.yml#chemin), {valeur} =
+# ce qui y est écrit, {sens} = ce qu'il règle, {liste} = d'autres fichiers, {ligne} = une ligne du réglage lu.
+catalogue:
+  titre: "&7&l« &e&lSH &8&l» &7Trouvé pour &e{mots}&7, du plus proche au plus lointain :"
+  ligne:
+    texte: "&8• &e{reference}&f{valeur} &b[Lire]"
+    survol:
+      - "&7{sens}"
+      - ""
+      - "&7Cliquez pour le lire en entier"
+    clic: "/shentretien lire {reference}"
+  ligne-sans-sens:
+    texte: "&8• &e{reference}&f{valeur} &b[Lire]"
+    survol:
+      - "&7Cliquez pour le lire en entier"
+    clic: "/shentretien lire {reference}"
+  aussi: "&7Ces mots reviennent aussi dans &8• &7{liste}"
+  rien: "&7&l« &c&lSH &8&l» &7Aucun réglage pour &c{mots}&7. Essayez le mot anglais, ou celui que les joueurs lisent en jeu."
+  lecture: "&7{ligne}"
+  chercher-usage: "&7&l« &c&lSH &8&l» &7Dites ce que vous cherchez &8• &e/shentretien chercher <mots>"
+  lire-usage: "&7&l« &c&lSH &8&l» &7Donnez un plugin ou un endroit trouvé avec chercher &8• &e/shentretien lire <endroit>"
+  prepare: "&7&l« &e&lSH &8&l» &7Le catalogue des réglages se prépare, réessayez dans une minute."
+  eteint: "&7&l« &e&lSH &8&l» &7Catalogue des réglages &céteint &7dans config.yml, section &ecatalogue&7."
+  # {entrees} = réglages, pages et commandes connus, {mo} = mémoire prise
+  statut: "&7&l« &e&lSH &8&l» &7Catalogue des réglages &aactif &8• &e{entrees} &7entrées, &e{plugins} &7plugins, &e{fichiers} &7fichiers, &e{pages} &7pages, &e{mo} Mo"
+  # {port} = port ouvert à la machine seule, {demandes} = demandes reçues depuis le démarrage
+  acces: "&7&l« &e&lSH &8&l» &7Accès des IA &aouvert &8• &e{demandes} &7demandes depuis le démarrage, port &e{port}"
+  acces-ferme: "&7&l« &e&lSH &8&l» &7Accès des IA &cfermé&7."
+  illisibles: "&7&l« &6&lSH &8&l» &6{nombre} &7fichier(s) que le catalogue ne peut pas lire &8• &6{liste}"
+
 # --- Versions des plugins (/shentretien versions [version]) ---
 # {cible} = version de Minecraft visée, {jars} = jars lus, {millis} = durée de la lecture, {nombre} = plugins à
 # vérifier, {eteints} = plugins non activés. Dans versions.ligne, en plus : {plugin} {version} {fichier} {modules}

@@ -29,12 +29,12 @@ import java.util.Map;
 /**
  * Entretien du serveur fait par le serveur lui-même : la garde d'arrêt (coupe la JVM d'un arrêt bloqué), la purge
  * du journal de la banque des îles à chaque démarrage avant que SuperiorSkyblock2 n'ouvre sa base, la lecture
- * des jars qui dit quels plugins demandent une mise à jour pour la version de Minecraft visée et l'alerte panne
- * (une erreur nouvelle dans la console prévient le staff).
+ * des jars qui dit quels plugins demandent une mise à jour pour la version de Minecraft visée, l'alerte panne
+ * (une erreur nouvelle dans la console prévient le staff) et le catalogue de tous les réglages, où l'équipe et les IA cherchent.
  */
 public final class SHEntretien extends JavaPlugin implements TabExecutor {
 
-    private static final List<String> SOUS_COMMANDES = List.of("statut", "versions", "compat", "pannes", "reload");
+    private static final List<String> SOUS_COMMANDES = List.of("chercher", "lire", "statut", "versions", "compat", "pannes", "reload");
 
     // lus aussi par les lectures en arrière-plan et le fil de l'alerte
     private volatile YamlConfiguration config;
@@ -51,11 +51,13 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
     private final java.util.concurrent.atomic.AtomicBoolean lectureEnCours = new java.util.concurrent.atomic.AtomicBoolean();
     private final java.util.concurrent.atomic.AtomicBoolean compatEnCours = new java.util.concurrent.atomic.AtomicBoolean();
     private RelaisReglages relais;
+    private final TenueCatalogue tenue = new TenueCatalogue(this);
+    private final CommandeCatalogue commandeCatalogue = new CommandeCatalogue(this, this.tenue);
 
     @Override
     public void onLoad() {
         try {
-            this.config = FichierConfig.charger(this, "config.yml");
+            this.config = FichierConfig.charger(this, "config.yml", "catalogue.synonymes");
         } catch (IOException | InvalidConfigurationException e) {
             getLogger().severe("config.yml illisible, valeurs du jar utilisées : " + e.getMessage());
             this.config = valeursDuJar("config.yml");
@@ -91,6 +93,8 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
         this.relais = new RelaisReglages(this);
         this.relais.poser();
         getServer().getPluginManager().registerEvents(this.relais, this);
+        this.tenue.regler(this.config);
+        getServer().getPluginManager().registerEvents(this.tenue, this);
     }
 
     // ------------------------------------------------------------------ compatibilité avec la version du jeu
@@ -277,6 +281,7 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
         if (this.relais != null) {
             this.relais.retirer();
         }
+        this.tenue.arreter();
         if (this.alerte != null) {
             this.alerte.arreter();
             this.alerte = null;
@@ -586,6 +591,11 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
             envoyer(expediteur, a == null ? "pannes.eteinte" : "pannes.statut", a == null ? Map.of()
                     : Map.of("nombre", AvisDiscord.nombre(a.pannes().nombre()), "lues", AvisDiscord.nombre(a.lignesLues()),
                             "perdues", AvisDiscord.nombre(a.lignesPerdues())));
+            this.commandeCatalogue.statut(expediteur);
+            return true;
+        }
+        if (sous.equals("chercher") || sous.equals("lire")) {
+            this.commandeCatalogue.lancer(expediteur, sous, String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)));
             return true;
         }
         if (sous.equals("pannes")) {
@@ -609,13 +619,14 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
         }
         String fichier = "config.yml";
         try {
-            YamlConfiguration nouvelleConfig = FichierConfig.charger(this, "config.yml");
+            YamlConfiguration nouvelleConfig = FichierConfig.charger(this, "config.yml", "catalogue.synonymes");
             fichier = "messages.yml";
             YamlConfiguration nouveauxMessages = FichierConfig.charger(this, "messages.yml");
             this.config = nouvelleConfig;
             this.messages = nouveauxMessages;
             demarrerGarde();
             reglerAlerte();
+            this.tenue.regler(this.config);
             envoyer(expediteur, "recharge", Map.of());
         } catch (IOException | InvalidConfigurationException e) {
             // {fichier} est déjà dans le texte : la cause dit la ligne et le problème sans le nommer une deuxième fois
@@ -634,6 +645,8 @@ public final class SHEntretien extends JavaPlugin implements TabExecutor {
                     propositions.add(sous);
                 }
             }
+        } else if (args.length == 2 && args[0].equalsIgnoreCase("lire") && expediteur.hasPermission("shentretien.admin.lire")) {
+            propositions.addAll(this.commandeCatalogue.completer(args[1]));
         } else if (args.length > 1 && args[0].equalsIgnoreCase("pannes") && expediteur.hasPermission("shentretien.admin.pannes")) {
             propositions.addAll(this.commandePannes.completer(expediteur, java.util.Arrays.copyOfRange(args, 1, args.length)));
         } else if (args.length == 2 && args[0].equalsIgnoreCase("versions")
