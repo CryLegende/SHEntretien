@@ -10,7 +10,7 @@ import org.yaml.snakeyaml.nodes.NodeTuple;
 import org.yaml.snakeyaml.nodes.ScalarNode;
 import org.yaml.snakeyaml.nodes.SequenceNode;
 
-import java.io.StringReader;
+import java.io.Reader;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -134,13 +134,39 @@ public final class Arbre {
     /** Un JSON à qui il manque des virgules en fin de ligne se lit quand même : le plugin qui l'a écrit s'en passe aussi. */
     private static Node composer(LoaderOptions options, String nom, String t) {
         try {
-            return new Yaml(new SafeConstructor(options)).compose(new StringReader(t));
+            return new Yaml(new SafeConstructor(options)).compose(lecteur(t));
         } catch (org.yaml.snakeyaml.error.MarkedYAMLException e) {
             if (!nom.endsWith(".json")) {
                 throw e;
             }
-            return new Yaml(new SafeConstructor(options)).compose(new StringReader(t.replaceAll("([}\\]\"\\w])([ \t]*\\n\\s*\")", "$1,$2")));
+            return new Yaml(new SafeConstructor(options)).compose(lecteur(t.replaceAll("([}\\]\"\\w])([ \t]*\\n\\s*\")", "$1,$2")));
         }
+    }
+
+    /** Donne le texte par morceaux qui ne finissent jamais au milieu d'un emoji : SnakeYAML 2.3, celui du serveur, échoue alors. */
+    static Reader lecteur(String t) {
+        return new Reader() {
+            private int place;
+
+            @Override
+            public int read(char[] vers, int depuis, int combien) {
+                if (place >= t.length()) {
+                    return -1;
+                }
+                int debut = place;
+                place = Math.min(t.length(), debut + combien);
+                if (place < t.length() && place - debut > 1 && Character.isHighSurrogate(t.charAt(place - 1))) {
+                    place--;
+                }
+                t.getChars(debut, place, vers, depuis);
+                return place - debut;
+            }
+
+            @Override
+            public void close() {
+                // rien à fermer
+            }
+        };
     }
 
     private static void section(MappingNode m, Noeud parent, String[] lignes, List<Plage> plages, int profondeur) {

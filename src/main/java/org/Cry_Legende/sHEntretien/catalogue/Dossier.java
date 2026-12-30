@@ -124,7 +124,7 @@ public final class Dossier {
         ZipEntry velocity = z.getEntry("velocity-plugin.json");
         ZipEntry paper = z.getEntry("paper-plugin.yml") != null ? z.getEntry("paper-plugin.yml") : z.getEntry("plugin.yml");
         if (paper != null) {
-            Object o = new Yaml(new SafeConstructor(new LoaderOptions())).load(texte(z, paper));
+            Object o = new Yaml(new SafeConstructor(new LoaderOptions())).load(Arbre.lecteur(texte(z, paper)));
             if (o instanceof Map<?, ?> m && m.get("name") != null) {
                 List<Declaree> commandes = new ArrayList<>();
                 String[] recharge = {""};
