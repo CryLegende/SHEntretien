@@ -205,9 +205,14 @@ public final class Arbre {
         if (v instanceof ScalarNode x) {
             s.append(SansSecret.secret(chemin, x.getValue()) ? SansSecret.MASQUE : x.getValue());
         } else if (v instanceof SequenceNode l) {
-            for (int i = 0; i < l.getValue().size(); i++) {
+            int crainte = SansSecret.crainte(chemin);
+            for (int i = 0; i < l.getValue().size() && s.length() <= VALEUR_MAX; i++) {
                 s.append(i == 0 ? "" : " / ");
-                aPlat(l.getValue().get(i), chemin, s, profondeur + 1);
+                if (l.getValue().get(i) instanceof ScalarNode x) {
+                    s.append(SansSecret.secret(crainte, x.getValue()) ? SansSecret.MASQUE : x.getValue());
+                } else {
+                    aPlat(l.getValue().get(i), chemin, s, profondeur + 1);
+                }
             }
         } else if (v instanceof MappingNode m) {
             boolean premier = true;
@@ -231,7 +236,14 @@ public final class Arbre {
                 plages.add(place(v, lignes, ""));
             }
         } else if (v instanceof SequenceNode l) {
-            l.getValue().forEach(n -> relever(n, chemin, lignes, plages, profondeur + 1));
+            int crainte = SansSecret.crainte(chemin);
+            for (Node n : l.getValue()) {
+                if (!(n instanceof ScalarNode x)) {
+                    relever(n, chemin, lignes, plages, profondeur + 1);
+                } else if (SansSecret.secret(crainte, x.getValue())) {
+                    plages.add(place(n, lignes, ""));
+                }
+            }
         } else if (v instanceof MappingNode m) {
             for (NodeTuple t : m.getValue()) {
                 if (t.getKeyNode() instanceof ScalarNode k) {

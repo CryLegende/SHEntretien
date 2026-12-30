@@ -265,8 +265,10 @@ class CatalogueTest {
         ecrire("SHHomes/retours.yml", "un: 1\rdeux: 2\r# fin\rtrois: 3\u0085\n");
         ecrire("SHHomes/accolade.yml", "texte: 'x {a: \"" + "\\\\n".repeat(6_000) + "\"} y'\nvide: ''\n");
         ecrire("SHHomes/suite.yml", "nenuphar: 3\n");
+        ecrire("SHHomes/image.yml", "image: " + "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0".repeat(12) + "\nnom: tournesol\n");
         c.rafraichir();
         assertTrue(chercher("nenuphar").contains("SHHomes/suite.yml#nenuphar = 3"));
+        assertTrue(chercher("tournesol").contains("SHHomes/image.yml#nom = tournesol"));
         assertTrue(lire("SHHomes/retours.yml#deux").contains("deux: 2"));
         for (String r : List.of("SHHomes/bizarre.yml", "SHHomes/retours.yml", "SHHomes/accolade.yml", "SHHomes/accolade.yml#texte")) {
             assertFalse(lire(r).isBlank());

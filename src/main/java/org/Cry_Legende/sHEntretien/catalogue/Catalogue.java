@@ -363,7 +363,7 @@ public final class Catalogue {
         StringBuilder noms = new StringBuilder(nomDuJeu(n)).append(' ');
         StringBuilder corps = new StringBuilder();
         ramasser(n, n.chemin.length(), noms, corps, sens, RIEN_A_TAIRE);
-        if (n.valeur != null && n.valeur.length() > VALEUR_COURTE) {
+        if (n.valeur != null && n.montree().length() > VALEUR_COURTE) {
             // une longue liste : chacun de ses éléments se cherche
             corps.append(n.montree(), VALEUR_COURTE, n.montree().length()).append(' ');
             nomsDuJeu(n.montree(), corps);

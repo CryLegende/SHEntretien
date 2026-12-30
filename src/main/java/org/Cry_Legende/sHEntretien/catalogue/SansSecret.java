@@ -1,5 +1,7 @@
 package org.Cry_Legende.sHEntretien.catalogue;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -16,16 +18,18 @@ public final class SansSecret {
     private static final int DOUTEUX = 1;
     private static final int SECRET = 2;
     private static final int MOT_DE_PASSE = 3;
+    private static final int PHRASE_DE_PASSE = 4;
+    private static final Map<String, Integer> NOMS = new ConcurrentHashMap<>();
 
     /** Noms sous lesquels il n'y a que des mots de passe. */
     private static final Pattern NOM_DE_PASSE = Pattern.compile("(?i)passw|passphrase|mot.?de.?passe|mdp|\\bpwd\\b|_pwd|^pass$");
     /** Le nom même d'un mot de passe : sa valeur se cache aussi quand elle a des espaces. */
-    private static final Pattern PASSE = Pattern.compile("(?i)(?:^|\\.)(?:pass|password|passwd|passphrase|pwd|mdp|mot.?de.?passe)$");
+    private static final Pattern PASSE = Pattern.compile("(?i)pass|password|passwd|passphrase|pwd|mdp|mot.?de.?passe");
     /** Noms dont la valeur, si c'est un seul mot, est un secret. */
     private static final Pattern NOM_DE_SECRET = Pattern.compile("(?i)secret|token|jeton|webhook|credential|authorization|(?:api|private|bot|server|license|licence|site|access"
             + "|encryption|signing).?key|cl[eé].?(?:api|priv|secr|acc)|licen[cs]e.?cl[eé]|^(?:k1|k2|salt)$");
-    /** Noms qui peuvent en cacher un, où qu'ils soient dans le chemin (« cles.mineskin »). */
-    private static final Pattern NOM_DOUTEUX = Pattern.compile("(?i)key|cle|clé|auth|session|cookie|salt|private|licen[cs]e|serial|hash|signature|identifiant|user.?name|(?:^|\\.)id$");
+    /** Noms qui peuvent en cacher un, ou une section qui en range (« cles.mineskin »). */
+    private static final Pattern NOM_DOUTEUX = Pattern.compile("(?i)key|cle|clé|auth|session|cookie|salt|private|licen[cs]e|serial|hash|signature|identifiant|user.?name|^id$");
     /** Allure d'une clé tirée au hasard : d'un seul tenant, lettres et chiffres mêlés, ou très longue. */
     private static final Pattern HASARD = Pattern.compile("(?=(?:[^0-9]*[0-9]){2})(?=(?:[^A-Za-z]*[A-Za-z]){2})[A-Za-z0-9_+/=.~\\-]{8,}"
             + "|(?=(?:[^A-Z]*[A-Z]){3})(?=(?:[^a-z]*[a-z]){3})[A-Za-z0-9+/=_\\-]{20,}|[A-Za-z0-9]{24,}");
@@ -51,28 +55,55 @@ public final class SansSecret {
     private SansSecret() {
     }
 
-    private static int soupcon(String chemin) {
-        String nom = chemin.substring(chemin.lastIndexOf('.') + 1);
-        return NOM_DE_PASSE.matcher(nom).find() ? MOT_DE_PASSE : NOM_DE_SECRET.matcher(nom).find() ? SECRET
-                : NOM_DE_PASSE.matcher(chemin).find() || NOM_DE_SECRET.matcher(chemin).find() || NOM_DOUTEUX.matcher(chemin).find() ? DOUTEUX : RIEN;
+    /**
+     * Ce qu'un chemin laisse craindre de sa valeur, à donner à {@link #secret(int, String)} pour chaque élément d'une liste. Le dernier nom
+     * dit le plus ; un nom au-dessus fait seulement douter.
+     */
+    static int crainte(String chemin) {
+        int crainte = RIEN;
+        int debut = 0;
+        for (int point = chemin.indexOf('.'); point >= 0; point = chemin.indexOf('.', debut)) {
+            crainte = crainte == RIEN && nom(chemin.substring(debut, point)) != RIEN ? DOUTEUX : crainte;
+            debut = point + 1;
+        }
+        return Math.max(crainte, nom(chemin.substring(debut)));
+    }
+
+    /** Le même nom revient dans des centaines de fichiers : il est jugé une fois. */
+    private static int nom(String nom) {
+        Integer vu = NOMS.get(nom);
+        if (vu == null) {
+            vu = PASSE.matcher(nom).matches() ? PHRASE_DE_PASSE : NOM_DE_PASSE.matcher(nom).find() ? MOT_DE_PASSE : NOM_DE_SECRET.matcher(nom).find() ? SECRET
+                    : NOM_DOUTEUX.matcher(nom).find() ? DOUTEUX : RIEN;
+            if (NOMS.size() > 100_000) {
+                NOMS.clear();
+            }
+            NOMS.put(nom, vu);
+        }
+        return vu;
     }
 
     /** Vrai si la valeur rangée à ce chemin ({@code mysql.password}), ou cet élément de sa liste, ne doit pas être montrée. */
     public static boolean secret(String chemin, String valeur) {
+        return secret(crainte(chemin), valeur);
+    }
+
+    static boolean secret(int crainte, String valeur) {
+        if (crainte == RIEN) {
+            return false;
+        }
         String v = valeur.strip();
         if (v.length() < 2 || v.equalsIgnoreCase("true") || v.equalsIgnoreCase("false") || v.equals("null")) {
             return false;
         }
         if (v.chars().anyMatch(Character::isWhitespace)) {
             // une phrase de passe, ou plusieurs lignes ; ailleurs, un texte où le mot est cité
-            return PASSE.matcher(chemin).find();
+            return crainte == PHRASE_DE_PASSE;
         }
-        boolean nombre = v.chars().allMatch(c -> Character.isDigit(c) || c == '.' || c == '-');
-        return switch (soupcon(chemin)) {
-            case MOT_DE_PASSE -> true;
-            case SECRET -> !nombre && v.length() >= 4 && !v.startsWith("%");
-            case DOUTEUX -> HASARD.matcher(v).matches();
-            default -> false;
+        return switch (crainte) {
+            case MOT_DE_PASSE, PHRASE_DE_PASSE -> true;
+            case SECRET -> v.length() >= 4 && !v.startsWith("%") && !v.chars().allMatch(c -> Character.isDigit(c) || c == '.' || c == '-');
+            default -> HASARD.matcher(v).matches();
         };
     }
 
@@ -83,13 +114,27 @@ public final class SansSecret {
 
     /** Un texte libre (commentaire, message), sans les secrets qui se reconnaissent à leur forme. */
     public static String texte(String t) {
-        // trop court pour en porter un : c'est le cas de presque toutes les valeurs
-        if (t.length() < 7) {
-            return t;
+        int n = t.length();
+        // presque aucun texte n'en porte : un coup d'œil dit lesquels regarder de près
+        int suite = 0;
+        int plusLongue = 0;
+        int points = 0;
+        int deuxPoints = 0;
+        for (int i = 0; i < n; i++) {
+            char c = t.charAt(i);
+            suite = c < 128 && (Character.isLetterOrDigit(c) || c == '+' || c == '/') ? suite + 1 : 0;
+            plusLongue = Math.max(plusLongue, suite);
+            points += c == '.' && i > 0 && Character.isDigit(t.charAt(i - 1)) ? 1 : 0;
+            deuxPoints += c == ':' ? 1 : 0;
         }
-        String s = t.length() < 12 ? t : FORME.matcher(t).replaceAll(MASQUE);
-        s = s.length() < 32 ? s : LONGUE.matcher(s).replaceAll("«…»");
-        return s.indexOf('.') < 0 && s.indexOf(':') < 0 ? s : ADRESSE.matcher(s).replaceAll("«adresse»");
+        String s = t;
+        if (n >= 12 && (t.indexOf('=') >= 0 || t.contains("://") || t.contains("sk-") || t.contains("gh") || t.contains("xox") || t.contains("eyJ") || t.contains("-----BEGIN"))) {
+            s = FORME.matcher(s).replaceAll(MASQUE);
+        }
+        if (plusLongue >= 32) {
+            s = LONGUE.matcher(s).replaceAll("«…»");
+        }
+        return points >= 3 || deuxPoints >= 2 ? ADRESSE.matcher(s).replaceAll("«adresse»") : s;
     }
 
     /** Une ligne de fichier, dont la clé n'est peut-être connue que d'elle (accolades, texte qui ressemble à un réglage). */
