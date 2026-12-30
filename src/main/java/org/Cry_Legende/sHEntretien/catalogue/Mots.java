@@ -28,6 +28,13 @@ public final class Mots {
     /** Mot trop long pour être cherché : image en base64, identifiant. */
     private static final int LONGUEUR_MAX = 40;
 
+    /** Racines qui sont un autre mot : « spawner » n'est pas le spawn, une vente n'est pas le vent. */
+    private static final Set<String> AUTRES_MOTS = Set.of("spawn", "vent", "class");
+
+    /** Petites capitales des menus et lettres d'un autre alphabet qui leur ressemblent, puis la lettre qu'on y lit. */
+    private static final String PETITES = "ᴀʙᴄᴅᴇғꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫꞯʀѕꜱᴛᴜᴠᴡхʏᴢ";
+    private static final String LUES = "abcdeffghijklmnopqqrsstuvwxyz";
+
     private final Map<String, String> synonymes;
 
     /** @param synonymes mot du jeu → ses autres noms, séparés par des virgules */
@@ -41,13 +48,20 @@ public final class Mots {
                     m.put(a, cible);
                 }
             }
+            // le mot du jeu garde sa forme entière, et tout ce qui en dérive y mène
+            m.put(cible, cible);
+            m.putIfAbsent(cible + "s", cible);
+            String court = sansFin(cible);
+            if (!AUTRES_MOTS.contains(court)) {
+                m.putIfAbsent(court, cible);
+            }
         });
         this.synonymes = Map.copyOf(m);
     }
 
     /** En minuscules et sans accents. */
     public static String plat(String t) {
-        String s = t.toLowerCase(Locale.ROOT);
+        String s = enLettres(t).toLowerCase(Locale.ROOT);
         for (int i = 0; i < s.length(); i++) {
             if (s.charAt(i) > 127) {
                 return Normalizer.normalize(s.replace("œ", "oe").replace("æ", "ae"), Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
@@ -56,18 +70,39 @@ public final class Mots {
         return s;
     }
 
+    /** Les petites capitales en lettres ordinaires. */
+    static String enLettres(String t) {
+        StringBuilder s = null;
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            int k = c < 256 ? -1 : PETITES.indexOf(c);
+            if (k >= 0) {
+                s = s == null ? new StringBuilder(t) : s;
+                s.setCharAt(i, LUES.charAt(k));
+            }
+        }
+        return s == null ? t : s.toString();
+    }
+
     /** La forme commune d'un mot déjà plat. */
     String racine(String mot) {
-        String m = synonymes.getOrDefault(mot, mot);
-        if (m.length() > 4) {
+        String m = synonymes.get(mot);
+        if (m != null) {
+            return m;
+        }
+        m = sansFin(mot);
+        return synonymes.getOrDefault(m, m);
+    }
+
+    private static String sansFin(String mot) {
+        if (mot.length() > 4) {
             for (String fin : FINS) {
-                if (m.endsWith(fin) && m.length() - fin.length() >= 3) {
-                    m = m.substring(0, m.length() - fin.length());
-                    break;
+                if (mot.endsWith(fin) && mot.length() - fin.length() >= 3) {
+                    return mot.substring(0, mot.length() - fin.length());
                 }
             }
         }
-        return synonymes.getOrDefault(m, m);
+        return mot;
     }
 
     /** Les mots d'un texte, dans l'ordre, répétitions comprises. */
@@ -153,8 +188,9 @@ public final class Mots {
         return true;
     }
 
-    /** Un texte tel qu'un humain le lit : couleurs et balises retirées, blancs réunis. */
-    public static String visible(String texte) {
+    /** Un texte tel qu'un humain le lit : couleurs et balises retirées, blancs réunis, petites capitales en lettres. */
+    public static String visible(String brut) {
+        String texte = enLettres(brut);
         StringBuilder s = new StringBuilder(texte.length());
         for (int i = 0; i < texte.length(); i++) {
             int saut = sansTexte(texte, i);

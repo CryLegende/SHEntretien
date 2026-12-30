@@ -3,6 +3,7 @@ package org.Cry_Legende.sHEntretien;
 import org.Cry_Legende.sHEntretien.catalogue.Catalogue;
 import org.Cry_Legende.sHEntretien.catalogue.Porte;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
 
 import java.util.List;
 import java.util.Locale;
@@ -15,6 +16,7 @@ final class CommandeCatalogue {
     /** Réponses d'une recherche, et caractères d'un réglage lu avant que ses parties soient énumérées. */
     private static final int REPONSES = 10;
     private static final int CARACTERES = 2_500;
+    private static final int VALEUR_EN_JEU = 60;
 
     private final SHEntretien plugin;
     private final TenueCatalogue tenue;
@@ -53,8 +55,10 @@ final class CommandeCatalogue {
         }
         plugin.envoyer(qui, "catalogue.titre", Map.of("nombre", String.valueOf(t.reponses().size())), Map.of("mots", mots));
         for (Catalogue.Reponse r : t.reponses()) {
+            // dans le chat, une réponse tient en deux ou trois lignes : le reste se lit au clic
+            String valeur = qui instanceof Player ? Catalogue.court(r.valeur(), VALEUR_EN_JEU) : r.valeur();
             plugin.envoyer(qui, r.sens().isEmpty() ? "catalogue.ligne-sans-sens" : "catalogue.ligne", Map.of("reference", r.reference()),
-                    Map.of("valeur", r.valeur(), "sens", r.sens()));
+                    Map.of("valeur", r.valeur().startsWith(" ") ? " " + valeur.strip() : valeur, "sens", r.sens()));
         }
         if (!t.aussi().isEmpty()) {
             plugin.envoyer(qui, "catalogue.aussi", Map.of(), Map.of("liste", String.join(", ", t.aussi())));

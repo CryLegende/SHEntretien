@@ -313,6 +313,16 @@ class CatalogueTest {
     }
 
     @Test
+    void lesPetitesCapitalesDUnMenuSeCherchent() throws IOException {
+        ecrire("SHHomes/menu.yml", "portee:\n  lore: \"&8ᴠᴏѕ ѕᴘᴀᴡɴᴇʀѕ ѕ'ᴀᴄᴛɪᴠᴇɴᴛ ᴅᴇ ᴘʟᴜѕ ʟᴏɪɴ.\"\nspawn:\n  monde: principal\n");
+        c.rafraichir();
+        // et un spawner n'est pas le spawn
+        String t = chercher("activer mes spawneurs de loin");
+        assertTrue(t.startsWith("SHHomes/menu.yml#portee") && t.contains("vos spawners s'activent de plus loin."), t);
+        assertFalse(chercher("spawner").contains("#spawn"), chercher("spawner"));
+    }
+
+    @Test
     void uneSeuleLangueEstGardee() throws IOException {
         for (String l : List.of("fr_FR", "en_US", "de_DE")) {
             ecrire("SHHomes/lang/" + l + ".yml", "bonjour: Bienvenue " + l + "\n");

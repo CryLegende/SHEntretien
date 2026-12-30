@@ -1021,7 +1021,8 @@ public final class Catalogue {
         return n + (n > 1 ? " réglages" : " réglage");
     }
 
-    static String court(String t, int max) {
+    /** Un texte coupé à cette longueur, jamais au milieu d'un emoji. */
+    public static String court(String t, int max) {
         String s = t.strip();
         // jamais entre les deux moitiés d'un emoji
         return s.length() <= max ? s : s.substring(0, Character.isHighSurrogate(s.charAt(max - 1)) ? max - 1 : max).stripTrailing() + "…";
